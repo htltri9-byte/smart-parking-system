@@ -77,7 +77,7 @@ python tools/preflight.py            # phải PASS 6/6
 
 ### Bước 0 - Mở màn (1 phút)
 
-- Nói: mục tiêu, 3 board ESP32, backend FastAPI, ALPR cục bộ, portal realtime.
+- Nói: mục tiêu, 2 board ESP32 (1 gộp 2 cổng + 1 khu đỗ), backend FastAPI, ALPR cục bộ, portal realtime.
 - Chiếu sơ đồ trong `README.md` (mục Kiến trúc).
 - Trạng thái mong đợi: portal đang xanh "Đã kết nối", 4 ô đỗ hiện trạng thái.
 
@@ -175,7 +175,7 @@ python tools/bench_alpr.py --dir anh-mau   # độ đúng ALPR + nhầm lẫn k�
 - [ ] `docker compose ps` — cả 5 dịch vụ `healthy`.
 - [ ] `python capture-agent/app.py` — `/health` có `camera_ok: true`.
 - [ ] `python tools/preflight.py` — PASS 6/6 (gồm mục `detector` khớp `PLATE_DETECTOR` trong `.env`).
-- [ ] Cả 3 board đã cắm nguồn, LCD sáng, barrier đóng đúng vị trí.
+- [ ] Cả 2 board đã cắm nguồn, LCD sáng, barrier đóng đúng vị trí.
 - [ ] Đã chạy thử 1 lượt xe vào + 1 lượt xe ra thành công.
 - [ ] Portal mở sẵn, đúng màn hình, chữ to vừa máy chiếu.
 - [ ] Điện thoại/hotspot dự phòng đã bật; pin laptop **[__] %**.

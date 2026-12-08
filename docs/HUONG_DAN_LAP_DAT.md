@@ -16,18 +16,18 @@ Thứ tự làm **bắt buộc**: mục 3 (điện) → mục 4 (đấu dây) �
 
 | # | Món | Số lượng | Ghi chú |
 |---|---|---|---|
-| 1 | ESP32 DevKit 30 chân | 3 | cổng vào, cổng ra, khu đỗ |
-| 2 | HC-SR04 | 8 | 2 + 2 + 4 |
+| 1 | ESP32 DevKit 30 chân | **2** | 1 board `gates` điều khiển **cả** cổng vào + cổng ra, 1 board `slots` cho khu đỗ |
+| 2 | HC-SR04 | **6 có / cần 8** | 2 cổng vào + 2 cổng ra + 4 ô đỗ; hiện có 6 → 2 ô đỗ phải giả lập |
 | 3 | Servo SG90 | 2 | 1 cho mỗi barrier |
 | 4 | LCD I2C 16x2 (PCF8574, địa chỉ 0x27) | 2 | cổng vào + cổng ra |
-| 5 | Adapter 5V **≥ 3A** (nên 5V/4A) + jack DC | 1 | cấp cho 3 board + 2 servo |
+| 5 | Adapter 5V **≥ 3A** (nên 5V/5A) + jack DC | 1 | cấp cho 2 board + 2 servo |
 | 6 | Tụ hoá **470–1000 µF / 16V** | 1 | hàn ngay rail 5V của servo |
 | 7 | Điện trở **1 kΩ** | 8 | cầu phân áp ECHO |
 | 8 | Điện trở **2 kΩ** | 8 | cầu phân áp ECHO |
 | 9 | Domino / rail 5V + GND | 2 thanh | mass chung + rail servo |
 | 10 | Dây jumper đực-cái, cái-cái | 60+ | đủ dài tới vị trí cảm biến |
 | 11 | USB camera (hoặc điện thoại IP Webcam) | 1 | chụp biển số |
-| 12 | 3 cáp USB **data** | 3 | cáp sạc-only không nạp được firmware |
+| 12 | 2 cáp USB **data** | 2 | cáp sạc-only không nạp được firmware |
 | 13 | Tua vít, kìm cắt, kìm mũi nhọn, mỏ hàn + thiếc | — | hàn tụ và 8 cầu phân áp |
 | 14 | Đồng hồ vạn năng | 1 | đo V và thông mạch — **không bỏ qua** |
 | 15 | Xe đồ chơi / vật có biển số in | 1 | biển in cỡ thật, rõ nét |
@@ -82,7 +82,7 @@ Adapter 5V ─┬─► ESP32 cổng vào  (chân VIN/5V)
                                 ├─► SG90 cổng ra
                                 └─► tụ 470–1000 µF (giữa 5V và GND, đặt SÁT servo)
 
-GND: adapter ─ 3 ESP32 ─ 2 servo ─ 8 HC-SR04 ─ 2 LCD  ►  TẤT CẢ CHUNG MỘT MASS
+GND: adapter ─ 2 ESP32 ─ 2 servo ─ 6 HC-SR04 ─ 2 LCD  ►  TẤT CẢ CHUNG MỘT MASS
 ```
 
 Ba điều tuyệt đối không làm:
@@ -93,7 +93,7 @@ Ba điều tuyệt đối không làm:
 
 Tụ hoá: **vạch sọc trắng = cực âm** → hàn về GND. Hàn ngược là nổ tụ.
 
-### 3.3 Cầu phân áp cho mọi chân ECHO (bắt buộc, 8 bộ)
+### 3.3 Cầu phân áp cho mọi chân ECHO (bắt buộc, mỗi cảm biến 1 bộ)
 
 HC-SR04 trả xung **5 V**, ESP32 chỉ chịu **3.3 V**. Không có cầu phân áp là hỏng chân GPIO.
 
@@ -113,7 +113,7 @@ Vout = 5 × 2 / (1 + 2) = 3.33 V   ✔ nằm trong giới hạn 3.3 V
 - [ ] Đo thông mạch GND adapter ↔ GND từng board: **~0 Ω**
 - [ ] Không có chập 5V–GND (đo 5V với GND phải ra vài trăm Ω trở lên, không phải 0 Ω)
 - [ ] Tụ đúng cực
-- [ ] 4 cầu phân áp cho 2 cổng đã hàn xong, đo Vout ≈ 3.3 V (4 cầu còn lại để dành cho board `slots`)
+- [ ] 4 cầu phân áp cho 2 cổng đã hàn xong, đo Vout ≈ 3.3 V (2 cầu còn lại để dành cho 2 ô đỗ)
 
 ---
 
@@ -363,7 +363,7 @@ Mở một terminal, theo dõi toàn bộ topic:
 docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/#' -v
 ```
 
-Cắm điện 3 board, kỳ vọng thấy **3 dòng** retained:
+Cắm điện 2 board (3 thiết bị), kỳ vọng thấy **3 dòng** retained:
 
 ```
 parking/device/gate_in/status  online
@@ -483,8 +483,8 @@ py -3.12 tools/sim_gate_cycles.py --turns 5 --gap 8
 | Buổi | Việc | Xong khi |
 |---|---|---|
 | 1 | Điện: A1–A5 (mục 3) | Đo 5 V ổn định khi servo quay, board không reset |
-| 2 | Đấu dây + nạp 3 board (mục 4, 7) | 3 dòng `online` trên `parking/device/#` |
-| 3 | Test cơ cấu (mục 8) | Servo, LCD, 8 cảm biến, last will đều đúng |
+| 2 | Đấu dây + nạp 2 board (mục 4, 7) | 3 dòng `online` trên `parking/device/#` |
+| 3 | Test cơ cấu (mục 8) | Servo, LCD, 6 cảm biến, last will đều đúng |
 | 4 | Phần mềm + camera (mục 6, 9) | `preflight.py` PASS 5/5 |
 | 5 | Luồng thật (mục 10) | Có phiên `inside` → `exited`, có ảnh trong `data/images` |
 | 6 | Đo số liệu | `results/latency_summary.csv` có p50/p95 |

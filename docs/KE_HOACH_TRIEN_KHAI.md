@@ -24,9 +24,9 @@ Cập nhật lần cuối: 22/11/2026.
 | Dữ liệu CSDL | 🔴 rỗng | chưa có `sessions`, chưa có ảnh |
 | Giai đoạn 6 (dự báo) | 🔴 chưa làm | `forecast/` chỉ có `.gitkeep` |
 | Giai đoạn 7 (đo đạc) | 🔴 chưa làm | chưa có CSV số liệu |
-| IntelliSense VS Code | 🟡 đã cấu hình | `.vscode/c_cpp_properties.json` (chưa commit), `compile_commands.json` đã sinh cho 3 board |
+| IntelliSense VS Code | 🟡 đã cấu hình | `.vscode/c_cpp_properties.json` (chưa commit), `compile_commands.json` đã sinh cho các board firmware |
 
-**Chặn hiện tại:** chưa có adapter nguồn đủ dòng cho servo + 3 board → chưa cấp điện mô hình.
+**Chặn hiện tại:** chưa có adapter nguồn đủ dòng cho servo + 2 board → chưa cấp điện mô hình.
 Thiếu camera/ảnh biển → chưa đo được ALPR và chưa tạo được phiên thật.
 
 ---
@@ -39,8 +39,9 @@ Thiếu camera/ảnh biển → chưa đo được ALPR và chưa tạo được
 - [ ] Điện trở **1kΩ + 2kΩ** cho mỗi chân ECHO 5V→3.3V (mỗi HC-SR04 một cặp)
 - [ ] Đồng hồ vạn năng (đo V, đo thông mạch)
 - [ ] USB camera (hoặc điện thoại chạy IP Webcam) + cáp
-- [ ] 2 board ESP32 + 2 cáp USB data (board thứ 3 cho `slots` mua sau)
-- [ ] 2 servo SG90, 2 LCD I2C 16x2 (0x27 và 0x3F), 6 HC-SR04 (2 + 2, còn 2 để dành cho `slots`)
+- [ ] 2 board ESP32 + 2 cáp USB data (1 board `gates` gộp cổng vào + cổng ra, 1 board `slots`)
+- [ ] 2 servo SG90, 2 LCD I2C 16x2 (0x27 và 0x3F), 6 HC-SR04 (4 cho 2 cổng + 2 cho khu đỗ;
+      thiếu 2 nếu muốn đủ 4 ô thật)
 - [ ] Domino/kẹp mass chung, dây jumper đủ dài
 - [ ] Thẻ ghi biển số mẫu (hoặc ảnh biển in ra) để test ALPR
 
@@ -142,8 +143,8 @@ py -3.12 -m platformio device monitor   # baud 115200
 `gate_out`: tương tự, dòng cuối `đang nghe parking/gate/out/cmd`, device id `gate_out`.
 `slots`: `đang kết nối`, `đã kết nối, publish trạng thái 4 ô`, rồi `[slot] 1 occupied=0 distance=...cm`.
 
-- [ ] Cả 3 board có IP
-- [ ] Cả 3 board báo đã kết nối MQTT
+- [ ] Board `gates` và `slots` đều có IP (3 thiết bị: `gate_in`, `gate_out`, `slots`)
+- [ ] Cả 3 thiết bị báo online (2 board)
 - [ ] `docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/device/#' -v` thấy 3 dòng `online`
 
 ---
@@ -372,7 +373,7 @@ Lấy `ts` của `event` và thời điểm barrier bắt đầu quay (từ vide
 **Firmware**
 - [ ] B1 lấy IP LAN
 - [ ] B2 điền `config.h` cho `gate_out`, `slots` (và kiểm `gate_in`)
-- [ ] B3 nạp 3 board
+- [ ] B3 nạp 2 board (`gates`, `slots`)
 - [ ] B4 log serial đúng
 - [ ] C1 servo, C2 LCD, C3 cảm biến cổng, C4 cảm biến ô đỗ, C5 last will
 
@@ -398,7 +399,7 @@ Lấy `ts` của `event` và thời điểm barrier bắt đầu quay (từ vide
 | Buổi | Việc | Kết quả kiểm chứng |
 |---|---|---|
 | 1 | A1–A5 (điện, chân, đo) | Đo được 5V ổn định khi servo quay, không reset |
-| 2 | B1–B4 (cấu hình, nạp 3 board) | 3 dòng `online` trên `parking/device/#` |
+| 2 | B1–B4 (cấu hình, nạp 2 board) | 3 dòng `online` trên `parking/device/#` |
 | 3 | C1–C5 (cơ cấu) | Servo/LCD/cảm biến đúng, last will đúng |
 | 4 | D1–D4 (camera, ROI, luồng giả lập) | Có phiên `inside` rồi `exited`, có ảnh trong `data/images` |
 | 5 | D5–D6 (xe thật + portal) | Demo trọn luồng, portal realtime |
