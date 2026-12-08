@@ -169,7 +169,6 @@ Chi tiết trong [AGENTS.md](AGENTS.md). Tóm tắt:
 |---|---|---|---|---|
 | 0. Khung dự án | 3 | Cấu trúc repo, AGENTS.md, CONTRACT.md, docker-compose | `docker compose up` chạy Mosquitto + PostgreSQL | ✅ |
 | 1. Backend lõi | 3 | FastAPI nhận MQTT, lưu CSDL, REST + WebSocket, simulator | Simulator gửi bản tin → dòng mới trong CSDL và qua WebSocket | ✅ |
-| 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 dịch vụ + detector `roi`/`yolo_onnx` đã có; cần trọng số thật và bộ ảnh mẫu của nhóm |
 | 2. Firmware | 3–4 | 2 sketch ESP32: `gates` (cổng vào + ra gộp 1 board) và `slots` | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | 🟡 `gates` đã nạp & chạy: MQTT `online` cả 2 cổng, servo + LCD + HC-SR04 gờ cổng vào đã test OK; còn servo/LCD/cảm biến cổng ra, `passed` cổng vào và board `slots` (đang giả lập) |
 | 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 dịch vụ + detector `roi`/`yolo_onnx` đã có; cần trọng số thật và bộ ảnh mẫu của nhóm |
 | 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | ⬜ |
