@@ -21,6 +21,10 @@ Thời gian `ts` là Unix epoch (giây, số thực). Payload là JSON UTF-8.
 | `parking/device/<id>/status` | ESP32 | `online` hoặc `offline` (retained, dùng last will) |
 
 `<id>` gồm: `gate_in`, `gate_out`, `slots`.
+Ghi chú: một board ESP32 duy nhất có thể đảm nhận **cả hai** cổng (`firmware/gates/`) và
+phát bản tin cho cả `gate/in/*` lẫn `gate/out/*`, giữ trạng thái cho cả `gate_in` và
+`gate_out`. Topic, payload và schema **không đổi** — chỉ khác là hai nhóm topic do cùng một
+board phát; khi đó last will `offline` chỉ gắn được cho `device/gate_in/status`.
 
 Ghi chú về `.../ack` (thêm ở giai đoạn 7, **không thay đổi topic cũ**):
 

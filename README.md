@@ -17,9 +17,9 @@ Hệ thống quản lý bãi xe thông minh: cảm biến ở gờ giảm tốc 
 ```mermaid
 flowchart LR
     subgraph Board["Mô hình bãi xe"]
-        GIN["ESP32 cổng vào"]
-        GOUT["ESP32 cổng ra"]
-        SLT["ESP32 khu đỗ"]
+        GIN["ESP32 gates: cổng vào"]
+        GOUT["ESP32 gates: cổng ra"]
+        SLT["ESP32 khu đỗ (giả lập)"]
     end
     CAM["USB camera"] --> CAP["Capture agent (máy host)"]
     GIN -- MQTT --> MQ[("Mosquitto")]
@@ -65,6 +65,16 @@ Bố cục tấm nền (nhìn từ trên xuống): khu đỗ 4 ô, cổng vào c
 
 > Khi mô hình làm xong, thêm ảnh chụp thật vào `docs/images/` và chèn vào đây.
 
+### Trạng thái lắp đặt hiện tại
+
+Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md).
+
+- **Board `gates` (1 ESP32):** đã nạp firmware `firmware/gates`, MQTT `online` cho cả `gate_in` và `gate_out`.
+- **Cổng vào:** servo barrier ✅, LCD `0x27` ✅, HC-SR04 gờ giảm tốc ✅ (đã test phát hiện).
+- **Cổng ra:** chưa đấu servo/LCD/cảm biến — `OUT_LCD_ENABLED 0`.
+- **Khu đỗ `slots`:** chưa có board → giả lập bằng `tools/sim_esp32.py` (chỉ chạy khi board thật tắt, tránh trùng topic).
+- **Còn lại:** servo + LCD cổng ra, HC-SR04 `passed` cổng vào, bump/pass cổng ra; đặt `ROI` + YOLO weights cho ALPR.
+
 ## Công nghệ
 
 | Lớp | Công nghệ |
@@ -87,7 +97,7 @@ Bố cục tấm nền (nhìn từ trên xuống): khu đỗ 4 ô, cổng vào c
 ├── capture-agent/       chụp ảnh từ USB camera, chạy trên máy host (cổng 8002)
 ├── forecast/            AI dự báo mật độ
 ├── portal/              Web Portal
-├── firmware/            ESP32: gate_in, gate_out, slots (PlatformIO)
+├── firmware/            ESP32: gates (gộp cổng vào+ra), slots (PlatformIO)
 └── tools/               script giả lập, đo đạc
 ```
 
@@ -108,7 +118,7 @@ Cấu hình Mosquitto hiện cho phép kết nối ẩn danh để phát triển
 Firmware ESP32 (nạp qua PlatformIO):
 
 ```bash
-cd firmware/gate_in
+cd firmware/gates      # 1 board điều khiển cả cổng vào + ra
 # sửa include/config.h: WiFi + MQTT_HOST = IP LAN của máy chạy docker compose
 pio run -t upload && pio device monitor
 ```
@@ -140,7 +150,7 @@ Mọi module phải khớp [docs/CONTRACT.md](docs/CONTRACT.md) — muốn đổ
 
 `GET /api/stats` và `GET /api/forecast` sẽ thêm ở giai đoạn 6.
 
-> **Gợi ý sơ đồ chân ESP32** (người kiểm tra lại khi đấu dây thật): HC-SR04 TRIG ở GPIO 25, 26, 27, 14; ECHO ở GPIO 34, 35, 32, 33 (qua cầu phân áp); servo GPIO 18; LCD I2C SDA 21, SCL 22. Chân thật khai báo trong `firmware/<board>/include/config.h`.
+> **Sơ đồ chân ESP32 đang dùng** (board gộp `firmware/gates`, chân thật trong `include/config.h`): cổng vào — HC-SR04 gờ TRIG 25/ECHO 26, sau barrier TRIG 27/ECHO 14, servo 13, LCD `0x27`; cổng ra — TRIG 32/ECHO 33, TRIG 4/ECHO 5, servo 18, LCD `0x3F` (chưa bật). Mọi ECHO **qua cầu phân áp 1k/2k**; I2C SDA 21, SCL 22. Board `slots` dùng chân riêng, hiện giả lập bằng `tools/sim_esp32.py`.
 
 ## Quy tắc làm việc với AI agent
 
@@ -159,7 +169,8 @@ Chi tiết trong [AGENTS.md](AGENTS.md). Tóm tắt:
 |---|---|---|---|---|
 | 0. Khung dự án | 3 | Cấu trúc repo, AGENTS.md, CONTRACT.md, docker-compose | `docker compose up` chạy Mosquitto + PostgreSQL | ✅ |
 | 1. Backend lõi | 3 | FastAPI nhận MQTT, lưu CSDL, REST + WebSocket, simulator | Simulator gửi bản tin → dòng mới trong CSDL và qua WebSocket | ✅ |
-| 2. Firmware | 3–4 | 3 sketch ESP32 (cổng vào, cổng ra, khu đỗ) | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | 🟡 `gate_in` đã viết, còn `gate_out`, `slots` và test phần cứng |
+| 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 dịch vụ + detector `roi`/`yolo_onnx` đã có; cần trọng số thật và bộ ảnh mẫu của nhóm |
+| 2. Firmware | 3–4 | 2 sketch ESP32: `gates` (cổng vào + ra gộp 1 board) và `slots` | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | 🟡 `gates` đã nạp & chạy: MQTT `online` cả 2 cổng, servo + LCD + HC-SR04 gờ cổng vào đã test OK; còn servo/LCD/cảm biến cổng ra, `passed` cổng vào và board `slots` (đang giả lập) |
 | 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 dịch vụ + detector `roi`/`yolo_onnx` đã có; cần trọng số thật và bộ ảnh mẫu của nhóm |
 | 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | ⬜ |
 | 5. Web Portal | 6–7 | Lưới ô đỗ thời gian thực, lịch sử, tìm biển số, thống kê | Portal hiển thị đúng trạng thái realtime | ⬜ |
@@ -187,6 +198,8 @@ Chi tiết trong [AGENTS.md](AGENTS.md). Tóm tắt:
 ## Tài liệu
 
 - [Hợp đồng MQTT, CSDL, API](docs/CONTRACT.md)
+- [Kế hoạch triển khai & checklist chi tiết](docs/KE_HOACH_TRIEN_KHAI.md)
+- [Hướng dẫn lắp đặt, cài đặt & kết nối thiết bị](docs/HUONG_DAN_LAP_DAT.md)
 - [Quy trình làm việc với Git](docs/GIT_WORKFLOW.md)
 - [Script giả lập và đo đạc](tools/README.md)
 - [README backend](backend/README.md) · [README firmware gate_in](firmware/gate_in/README.md)
