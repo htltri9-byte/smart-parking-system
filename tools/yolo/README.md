@@ -1,12 +1,27 @@
 # tools/yolo - phát hiện vùng biển số (chuẩn bị quyết định 3/12)
 
-> **Trạng thái:** mới ở mức công cụ, **chưa tích hợp vào dịch vụ `alpr/`**.
-> Dịch vụ vẫn chạy `PLATE_DETECTOR=roi` như cũ. Thư mục này chỉ chứa hướng dẫn gán nhãn,
-> script huấn luyện và script đo so sánh, để nhóm có số liệu trước ngày 3/12.
+> **Trạng thái:** detector ONNX đã được tích hợp vào dịch vụ `alpr/` (`PLATE_DETECTOR=yolo_onnx`,
+> tự lùi về ROI khi thiếu model hoặc không thấy biển). Mặc định dịch vụ vẫn là `roi`.
+> Thư mục này chứa hướng dẫn gán nhãn, script tải/thử trọng số, huấn luyện và đo so sánh.
 
+- `download_weights.py` - tải trọng số YOLOv8n ONNX công khai vào `models/` và kiểm tra SHA-256.
+- `try_onnx.py` - chạy thử trọng số ONNX trên một thư mục ảnh, lưu ảnh có khung + ảnh biển đã cắt.
 - `train_plate.py` - huấn luyện YOLOv8n một lớp `plate`, chạy được trên Google Colab, xuất `best.pt`.
 - `eval_detector.py` - trên cùng bộ ảnh mẫu, so sánh **ROI cố định** và **YOLO**: tỉ lệ tìm được
   biển, thời gian, tỉ lệ ALPR đọc đúng với vùng cắt của mỗi bên.
+
+## 0. Dùng trọng số ONNX có sẵn (không cần huấn luyện)
+
+Không có dataset vẫn bật được detector YOLOv8n: tải trọng số công khai (MIT) và để dịch vụ
+`alpr` dùng nó qua ONNX Runtime (không cần torch/ultralytics).
+
+```bash
+python tools/yolo/download_weights.py          # -> models/yolov8n_edge.onnx (~11,6 MB)
+python tools/yolo/try_onnx.py --dir anh-thu    # -> results/yolo_try/box_*.jpg, crop_*.jpg
+```
+
+Sau đó đặt `PLATE_DETECTOR=yolo_onnx` trong `.env` và `docker compose up -d alpr`.
+Nguồn model, giấy phép, giới hạn và cách đánh giá lại: [docs/YOLO_PRETRAINED.md](../../docs/YOLO_PRETRAINED.md).
 
 ---
 
@@ -242,8 +257,9 @@ ROI có cắt đúng biển hay không - muốn kết luận chắc chắn thì 
   và phần đọc nhãn/CSV đã chạy thử bằng model giả + ALPR giả.
 - Chưa đo trên ảnh chụp từ camera của nhóm; chưa so sánh với ROI thật đang cấu hình trong
   `alpr/.env`.
-- **Chưa tích hợp vào `alpr/`** (đúng phạm vi yêu cầu): `PLATE_DETECTOR=yolo` trong service
-  vẫn là đường dẫn sẵn có nhưng chưa được dùng/kiểm chứng trong đợt này.
+- **Tích hợp `yolo_onnx` mới chỉ kiểm bằng model ONNX giả** (`alpr/tests/test_detector_integration.py`):
+  chọn đúng adapter, fallback ROI khi thiếu file. Chưa chạy dịch vụ với trọng số thật, chưa đo
+  độ chính xác/thời gian trên ảnh thật, chưa thử trong Docker.
 
 ## 9. Lệnh chạy thử và kết quả mong đợi
 

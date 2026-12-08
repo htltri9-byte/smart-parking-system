@@ -68,15 +68,25 @@ class Settings:
     roi: tuple[float, float, float, float] | None = None
     yolo_weights: str = ""
     yolo_conf: float = 0.25
+    yolo_onnx: str = "/models/yolov8n_edge.onnx"
+    yolo_iou: float = 0.45
+    yolo_pad: float = 0.08
     min_plate_width: int = 480
+    # Ảnh crop rộng hơn mức này bị thu nhỏ trước khi OCR: chữ quá lớn làm RapidOCR
+    # tách ký tự sai và trả hộp chồng lấn. 1280 là mức đo được đọc đúng trên ảnh
+    # biển 2 dòng (67C-108.15, 50A-004.24).
+    ocr_max_width: int = 1280
     port: int = 8001
 
     def describe(self) -> str:
         roi = "-" if self.roi is None else ",".join(f"{v:g}" for v in self.roi)
-        return (
+        text = (
             f"ocr={self.ocr_engine} cls={self.ocr_use_cls} threads={self.ocr_threads} "
-            f"detector={self.detector} roi={roi}"
+            f"maxw={self.ocr_max_width} detector={self.detector} roi={roi}"
         )
+        if self.detector == "yolo_onnx":
+            text += f" onnx={self.yolo_onnx} conf={self.yolo_conf:g} iou={self.yolo_iou:g} pad={self.yolo_pad:g}"
+        return text
 
 
 def load_settings() -> Settings:
@@ -85,8 +95,10 @@ def load_settings() -> Settings:
         raise ConfigError(f"OCR_ENGINE chỉ nhận 'rapidocr' hoặc 'easyocr', nhận được {ocr_engine!r}")
 
     detector = _env_str("PLATE_DETECTOR", "roi").lower()
-    if detector not in {"roi", "yolo"}:
-        raise ConfigError(f"PLATE_DETECTOR chỉ nhận 'roi' hoặc 'yolo', nhận được {detector!r}")
+    if detector not in {"roi", "yolo", "yolo_onnx"}:
+        raise ConfigError(
+            f"PLATE_DETECTOR chỉ nhận 'roi', 'yolo' hoặc 'yolo_onnx', nhận được {detector!r}"
+        )
 
     return Settings(
         ocr_engine=ocr_engine,
@@ -97,6 +109,10 @@ def load_settings() -> Settings:
         roi=parse_roi(_env_str("ROI", "")),
         yolo_weights=_env_str("YOLO_WEIGHTS", ""),
         yolo_conf=_env_float("YOLO_CONF", 0.25),
+        yolo_onnx=_env_str("YOLO_ONNX", "/models/yolov8n_edge.onnx"),
+        yolo_iou=_env_float("YOLO_IOU", 0.45),
+        yolo_pad=_env_float("YOLO_PAD", 0.08),
         min_plate_width=_env_int("MIN_PLATE_WIDTH", 480),
+        ocr_max_width=_env_int("OCR_MAX_WIDTH", 1280),
         port=_env_int("ALPR_PORT", 8001),
     )

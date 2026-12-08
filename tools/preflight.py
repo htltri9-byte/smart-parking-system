@@ -6,6 +6,8 @@ Các mục kiểm tra:
     3. devices     - 3 thiết bị online theo bản tin retained `parking/device/<id>/status`
     4. database    - GET /api/health của backend với `db_connected` true
     5. simulator   - một chu trình cổng: event -> cmd open -> (ack + passed) -> cmd close
+    6. detector    - GET /health của alpr: `detector` và `yolo_loaded`
+                     (chỉ FAIL khi PLATE_DETECTOR=yolo_onnx)
 
 Thoát mã 1 nếu có mục FAIL; 0 khi tất cả PASS.
 
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import queue
 import shlex
 import subprocess
@@ -24,6 +27,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 try:
     import paho.mqtt.client as mqtt
@@ -144,6 +148,53 @@ def check_capture(args: argparse.Namespace) -> Check:
         detail += f" | last_error={error}" if error else ""
         return Check("capture-agent", False, detail, "kiểm tra camera/file video và CAMERA_SOURCE")
     return Check("capture-agent", True, detail)
+
+
+# ---- detector ALPR qua /health ----
+def env_plate_detector(directory: str) -> str:
+    """PLATE_DETECTOR từ biến môi trường, nếu không có thì đọc file .env của compose."""
+    value = os.getenv("PLATE_DETECTOR")
+    if value:
+        return value.strip()
+    try:
+        text = (Path(directory) / ".env").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "roi"
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("PLATE_DETECTOR="):
+            return line.split("=", 1)[1].strip().strip("\"'")
+    return "roi"
+
+
+def check_detector(args: argparse.Namespace) -> Check:
+    url = args.alpr_url.rstrip("/") + "/health"
+    wanted = args.plate_detector or env_plate_detector(args.directory)
+    try:
+        response = requests.get(url, timeout=args.timeout)
+        response.raise_for_status()
+        data = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        return Check(
+            "detector",
+            False,
+            f"GET {url} lỗi: {exc}",
+            "docker compose up -d alpr; xem `docker compose logs alpr` nếu vừa build",
+        )
+    detector = data.get("detector")
+    loaded = bool(data.get("yolo_loaded"))
+    detail = f"PLATE_DETECTOR={wanted} detector={detector} yolo_loaded={loaded}"
+    if wanted != "yolo_onnx":
+        return Check("detector", True, f"{detail} | chỉ in thông tin (không bắt buộc YOLO)")
+    if detector == "yolo_onnx" and loaded:
+        return Check("detector", True, detail)
+    return Check(
+        "detector",
+        False,
+        detail,
+        "tải trọng số: python tools/yolo/download_weights.py; kiểm tra YOLO_ONNX và volume "
+        "./models:/models:ro của dịch vụ alpr (xem docs/YOLO_PRETRAINED.md)",
+    )
 
 
 # ---- thiết bị online (retained status) ----
@@ -343,6 +394,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--docker", default="docker", help="lệnh docker dùng để inspect")
     parser.add_argument("--url", default="http://localhost:8000", help="địa chỉ backend")
     parser.add_argument("--capture-url", default="http://localhost:8002", help="địa chỉ capture-agent")
+    parser.add_argument("--alpr-url", default="http://localhost:8001", help="địa chỉ dịch vụ ALPR")
+    parser.add_argument(
+        "--plate-detector",
+        default=None,
+        help="PLATE_DETECTOR đang cấu hình (mặc định: biến môi trường, rồi .env, rồi roi)",
+    )
     parser.add_argument("--host", default="localhost", help="địa chỉ Mosquitto")
     parser.add_argument("--port", type=int, default=1883, help="cổng Mosquitto")
     parser.add_argument("--prefix", default="parking", help="tiền tố topic theo docs/CONTRACT.md")
@@ -379,7 +436,10 @@ def main(argv: list[str] | None = None) -> int:
     args.docker_cmd = shlex.split(args.docker)
 
     print("=== PREFLIGHT DEMO ===")
-    print(f"MQTT {args.host}:{args.port} | backend {args.url} | capture {args.capture_url}\n")
+    print(
+        f"MQTT {args.host}:{args.port} | backend {args.url} | capture {args.capture_url} "
+        f"| alpr {args.alpr_url}\n"
+    )
 
     checks = [
         ("containers", check_containers),
@@ -387,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
         ("devices", check_devices),
         ("database", check_database),
         ("simulator", check_cycle),
+        ("detector", check_detector),
     ]
     results: list[Check] = []
     for name, func in checks:

@@ -2,15 +2,20 @@
 
 - PLATE_DETECTOR=roi (mặc định): cắt cố định vùng ROI theo tỉ lệ 0-1.
 - PLATE_DETECTOR=yolo: YOLOv8 qua ultralytics, trọng số ở YOLO_WEIGHTS (để sẵn, chưa dùng).
+- PLATE_DETECTOR=yolo_onnx: YOLOv8n ONNX (xem detector_onnx.py), tự quay lại ROI khi không
+  thấy biển hoặc khi không nạp được model.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
 
 from .config import ConfigError, Settings
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -55,6 +60,10 @@ class RoiDetector:
             return []
         return [Region(image=crop.copy(), box=(x1, y1, x2, y2), source=self.name)]
 
+    def find(self, image: np.ndarray) -> list[np.ndarray]:
+        """Interface của FallbackDetector (detector_onnx): chỉ trả ảnh đã cắt."""
+        return [region.image for region in self.detect(image)]
+
 
 class YoloDetector:
     """YOLOv8 - chỉ để sẵn cho giai đoạn sau.
@@ -96,7 +105,74 @@ class YoloDetector:
         return regions
 
 
+class RoiFallbackDetector(RoiDetector):
+    """ROI dùng khi bật yolo_onnx nhưng không nạp được model (xem log lúc khởi động)."""
+
+    name = "roi_fallback_vi_thieu_model"
+    yolo_loaded = False
+
+
+class _CropDetector(Protocol):
+    def find(self, image: np.ndarray) -> list[np.ndarray]: ...
+
+
+class OnnxFallbackDetector:
+    """Adapter đưa FallbackDetector (detector_onnx) về interface Detector của dịch vụ.
+
+    `FallbackDetector` trả ảnh đã cắt qua `find()`, còn Pipeline cần `detect()` trả `Region`.
+    Adapter dùng đúng FallbackDetector đã có test riêng, không sửa detector_onnx.py.
+    `last_mode` là "yolo" hoặc "roi_fallback"; chế độ roi thuần do RoiDetector đảm nhiệm.
+    """
+
+    name = "yolo_onnx"
+    yolo_loaded = True
+
+    def __init__(self, primary: _CropDetector, fallback: _CropDetector) -> None:
+        from .detector_onnx import FallbackDetector  # noqa: PLC0415 - chỉ nạp khi bật yolo_onnx
+
+        self._impl = FallbackDetector(primary, fallback)
+
+    @property
+    def last_mode(self) -> str:
+        """"yolo" hoặc "roi_fallback" của lần dò gần nhất (FallbackDetector tự cập nhật)."""
+        return self._impl.last_mode
+
+    def detect(self, image: np.ndarray) -> list[Region]:
+        crops = self._impl.find(image)
+        height, width = image.shape[:2]
+        # find() chỉ trả ảnh đã cắt (không trả toạ độ), nên box ghi toàn ảnh thay vì bịa toạ độ;
+        # Pipeline chỉ dùng Region.image.
+        return [
+            Region(image=crop, box=(0, 0, width, height), source=self.last_mode)
+            for crop in crops
+        ]
+
+
+def _build_yolo_onnx(settings: Settings) -> Detector:
+    """Nạp YOLO ONNX; lỗi model/gói thì log rõ và lùi về ROI để dịch vụ vẫn khởi động."""
+    from .detector_onnx import YoloOnnxDetector  # noqa: PLC0415
+
+    try:
+        primary = YoloOnnxDetector(
+            settings.yolo_onnx,
+            conf=settings.yolo_conf,
+            iou=settings.yolo_iou,
+            pad=settings.yolo_pad,
+        )
+    except Exception:  # noqa: BLE001 - lỗi model không được làm sập dịch vụ lúc demo
+        log.error(
+            "Không nạp được YOLO ONNX tại %s - dùng ROI cố định. "
+            "Tải trọng số: python tools/yolo/download_weights.py",
+            settings.yolo_onnx,
+            exc_info=True,
+        )
+        return RoiFallbackDetector(settings.roi)
+    return OnnxFallbackDetector(primary, RoiDetector(settings.roi))
+
+
 def build_detector(settings: Settings) -> Detector:
     if settings.detector == "roi":
         return RoiDetector(settings.roi)
+    if settings.detector == "yolo_onnx":
+        return _build_yolo_onnx(settings)
     return YoloDetector(settings.yolo_weights, settings.yolo_conf)

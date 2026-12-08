@@ -81,8 +81,14 @@ Ghi chú về `gate_traces`:
   (`ok` ghi `1`/`0`; chặng thiếu mốc để trống)
 
 ### ALPR (cổng 8001), giai đoạn 3
-- `GET /health` trả `{"status":"ok","ready":true}` khi pipeline đã nạp model xong;
-  trong lúc warmup trả HTTP **503** với `{"status":"error","ready":false}` (healthcheck Docker).
+- `GET /health` trả `{"status":"ok","ready":true,"detector":"roi","yolo_loaded":false}`
+  khi pipeline đã nạp model xong; trong lúc warmup trả HTTP **503** với
+  `{"status":"error","ready":false,"detector":...,"yolo_loaded":...}` (healthcheck Docker).
+  - `detector`: `roi` (cắt ROI cố định), `yolo_onnx` (YOLOv8n ONNX, tự lùi về ROI khi không
+    thấy biển), hoặc `roi_fallback_vi_thieu_model` (bật `yolo_onnx` nhưng không nạp được model;
+    dịch vụ vẫn chạy bằng ROI, log có dòng ERROR).
+  - `yolo_loaded`: `true` khi model ONNX đã nạp thành công, ngược lại `false`.
+  - Hai trường này chỉ để báo trạng thái, không đổi mã HTTP và không ảnh hưởng các trường cũ.
 - `POST /recognize` (multipart, trường `image`) trả
   `{"plate":"29B-12345","confidence":0.91,"valid":true,"ms":320}`
   - `plate`: biển đã chuẩn hoá dạng `XXy-NNNNN`, hoặc **`null`** khi không đọc được biển hợp lệ.
@@ -91,7 +97,18 @@ Ghi chú về `gate_traces`:
   - `ms`: thời gian xử lý (mili giây, số nguyên).
   - Không đọc được biển **vẫn trả HTTP 200** với `plate: null, valid: false`; chỉ trả `400`
     khi body không phải ảnh (không giải mã được).
-  - Thêm `?debug=true` để nhận thêm trường `raw` (chữ OCR thô) — dùng khi gỡ lỗi, không dùng trong luồng thật.
+  - Thêm `?debug=true` để nhận thêm trường `raw` (chữ OCR thô) và `detector_used` — dùng khi gỡ lỗi,
+    không dùng trong luồng thật. `detector_used` chỉ nhận ba giá trị:
+    - `yolo`: YOLO ONNX tìm thấy biển và vùng cắt đó được dùng;
+    - `roi_fallback`: YOLO không thấy biển nên request đó dùng ROI cố định;
+    - `roi`: dịch vụ chạy `PLATE_DETECTOR=roi` thuần.
+    Giá trị phản ánh lần dò cuối cùng trong request (request có thể dò bản gốc rồi bản CLAHE).
+    Khi `PLATE_DETECTOR=yolo_onnx` mà **chưa đặt `ROI`**, vùng do `roi_fallback` cắt
+    (toàn khung) **không** được coi là biển số: request trả `plate: null, valid: false`
+    để tránh đọc chữ trên biển hiệu thành biển giả. Đã đặt `ROI` thì nhánh dự phòng
+    cắt đúng vùng camera nên kết quả vẫn được dùng bình thường. `PLATE_DETECTOR=roi`
+    không bị ảnh hưởng.
+    Chế độ không debug giữ nguyên đầu ra cũ: `plate`, `confidence`, `valid`, `ms`.
 
 ### Capture agent (cổng 8002, chạy trên máy host), giai đoạn 4
 - `GET /capture` trả ảnh JPEG chụp từ USB camera

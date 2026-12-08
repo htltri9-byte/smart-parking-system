@@ -1,0 +1,16 @@
+﻿filename,note,expected,got,match,valid,confidence,ms,confusions,raw,error,detector_used
+nam_dinh_a.jpg,2dong,18L111654,18L1-11654,1,1,0.844,575,,goc:VuUUUUN18-L1116.54,,yolo
+nam_dinh_b.jpg,1dong,18A41083,18A-41083,1,1,0.978,1047,,goc:18A-410.83,,yolo
+gia_lai.jpg,2dong,81L117220,81L1-17220,1,1,0.945,507,,goc:81-L1172.20,,yolo
+kon_tum.jpg,2dong,82B167176,82B1-67176,1,1,0.971,543,,goc:82-B1671.76,,yolo
+nghe_an.jpg,2dong,37L214789,37L2-14789,1,1,0.988,549,,goc:37-L2147.89,,yolo
+quang_nam.jpg,2dong,92C119281,92C1-19281,1,1,0.970,659,,goc:92-C1192.81,,yolo
+binh_duong.jpg,1dong,61K42494,61K-42494,1,1,0.890,1099,,goc:61K-424.94IXPEUGEOTII,,yolo
+bac_ninh.jpg,1dong,99C12188,99C-12188,1,1,0.881,1040,,goc:99C-121.88,,yolo
+quang_tri.jpg,2dong,74A00511,74A-00511,1,1,0.996,485,,goc:74A005.11,,yolo
+vinh_phuc.jpg,2dong,88H111719,88H1-11719,1,1,0.983,638,,goc:88-H1117.19,,yolo
+da_nang.jpg,2dong,43G118318,43G1-18318,1,1,0.982,484,,goc:43-G1183.18,,yolo
+dak_nong.jpg,2dong,48B110579,48B1-10579,1,1,0.914,474,,goc:48·B1105.79,,yolo
+dong_thap.jpg,2dong,66F187656,66F1-87656,1,1,0.986,564,,goc:66-F1876.56,,yolo
+truck.jpg,2dong,67C10815,67C-10815,1,1,0.977,639,,goc:67C108.15,,yolo
+gov.jpg,2dong,50A00424,50A-00424,1,1,0.995,1279,,goc:00540.A24 | clahe:50A004.24,,yolo

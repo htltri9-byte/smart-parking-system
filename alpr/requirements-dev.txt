@@ -1,0 +1,3 @@
+# Chỉ dùng khi chạy test (không COPY vào image production).
+pytest>=8
+onnx>=1.16

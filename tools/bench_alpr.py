@@ -65,6 +65,7 @@ class Outcome:
     match: bool
     error: str = ""
     note: str = ""
+    detector_used: str = ""  # "yolo" | "roi_fallback" | "roi" | "" (request lỗi)
 
 
 def normalize_plate(value: str | None) -> str:
@@ -157,6 +158,7 @@ def call_recognize(session: requests.Session, url: str, image_path: Path, timeou
         ms=int(body["ms"]) if isinstance(body.get("ms"), (int, float)) else elapsed_ms,
         raw=str(body.get("raw") or ""),
         match=False,
+        detector_used=str(body.get("detector_used") or ""),
     )
 
 
@@ -272,6 +274,7 @@ BENCH_COLUMNS = (
     "confusions",
     "raw",
     "error",
+    "detector_used",
 )
 SUMMARY_COLUMNS = ("note", "n", "correct", "correct_pct", "valid", "valid_pct", "p50_ms", "p95_ms")
 
@@ -296,6 +299,7 @@ def write_bench_csv(path: Path, outcomes: list[Outcome]) -> None:
                     "; ".join(f"{left}->{right}" for left, right in pairs),
                     item.raw,
                     item.error,
+                    item.detector_used,
                 ]
             )
 
@@ -413,6 +417,14 @@ def main(argv: list[str] | None = None) -> int:
         print("Thời gian server (ms) : không có dữ liệu (mọi request đều lỗi)")
     if failed_requests:
         print(f"Request lỗi           : {len(failed_requests)}")
+    detector_counts: Counter[str] = Counter(
+        item.detector_used or "(không có debug)" for item in outcomes if not item.error
+    )
+    if detector_counts:
+        parts = ", ".join(f"{name}={count}" for name, count in detector_counts.most_common())
+        fallbacks = detector_counts.get("roi_fallback", 0)
+        answered = sum(detector_counts.values())
+        print(f"detector_used         : {parts} | roi_fallback {format_ratio(fallbacks, answered)}")
 
     wrong = [item for item in outcomes if not item.match]
     if wrong:

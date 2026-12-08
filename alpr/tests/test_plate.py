@@ -58,6 +58,39 @@ def test_moto_joins_left_to_right_on_same_line() -> None:
     assert plate_of(text) == "30A-12345"
 
 
+# ---- 2b. Hộp OCR chồng lấn: không nhân đôi ký tự ----
+def test_merge_bo_ky_tu_doc_trung_o_hop_chong_lan() -> None:
+    """RapidOCR trả cả đoạn "92.81" lẫn "19" cho vùng chồng lấn (ảnh quang_nam)."""
+    lines = [
+        TextLine("92-C1", 0.945, x1=149, y1=48, x2=911, y2=487),
+        TextLine("92.81", 0.993, x1=186, y1=367, x2=1041, y2=803),
+        TextLine("19", 0.971, x1=141, y1=496, x2=351, y2=732),
+    ]
+    text, _confidence = merge_lines(lines)
+    assert text == "92-C1192.81"
+    assert plate_of(text) == "92C1-19281"
+
+
+def test_merge_ba_hop_chong_lan_van_giu_du_ky_tu() -> None:
+    """Ba hộp gối nhau (ảnh bac_ninh) vẫn ra đúng 99C-121.88, không thêm số."""
+    lines = [
+        TextLine("99C-", 0.752, x1=98, y1=26, x2=602, y2=334),
+        TextLine("-121.8", 0.951, x1=487, y1=13, x2=1000, y2=295),
+        TextLine("88", 0.998, x1=871, y1=0, x2=1144, y2=262),
+    ]
+    text, _confidence = merge_lines(lines)
+    assert text == "99C-121.88"
+    assert plate_of(text) == "99C-12188"  # format_plate bỏ dấu chấm
+
+
+def test_merge_khong_bo_ky_tu_khac_nhau_dung_sat_nhau() -> None:
+    """'1' sát 'N' là chữ thật, không được coi là trùng (ảnh nam_dinh_a)."""
+    lines = [TextLine("N18-L1116.54", 0.9, x1=0, y1=0, x2=980, y2=100)]
+    text, _confidence = merge_lines(lines)
+    assert text == "N18-L1116.54"
+    assert plate_of(text) == "18L1-11654"
+
+
 # ---- 3. Sửa nhầm lẫn theo vị trí ----
 @pytest.mark.parametrize(
     ("raw", "expected", "ghi_chu"),

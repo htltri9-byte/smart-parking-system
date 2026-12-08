@@ -6,17 +6,21 @@ Cài phụ thuộc một lần (từ thư mục gốc repo):
 pip install -r tools/requirements.txt
 ```
 
+Windows PowerShell: chạy `$env:PYTHONUTF8="1"` trước khi chạy các script trong `tools/`
+để in tiếng Việt không lỗi font.
+
 | Script | Việc |
 |---|---|
 | `measure_latency.py` | Đo độ trễ cảm biến → lệnh mở barrier, xuất CSV (giai đoạn 7) |
 | `bench_alpr.py` | Đo độ đúng và p50/p95 của dịch vụ ALPR trên thư mục ảnh có nhãn |
+| `fetch_alpr_samples.py` | Tải lại ảnh mẫu ALPR theo `labels.csv` (ảnh không commit vào git) |
 | `collect_samples.py` | Chụp ảnh mẫu từ capture-agent và ghi nhãn biển số |
 | `sim_esp32.py` | Giả lập 3 ESP32 (cổng vào, cổng ra, khu đỗ) qua MQTT |
 | `sim_gate_cycles.py` | Giả lập N lượt xe vào cổng, có ack servo, sinh dòng `gate_traces` |
 | `export_latency.py` | Tổng hợp `gate_traces` thành p50/p95/TB/max, in markdown + ghi CSV |
 | `soak_monitor.py` | Theo dõi soak test: online/offline, im lặng ô đỗ, MQTT của backend |
 | `chaos_test.py` | Chaos test compose: stop/start từng dịch vụ, đo thời gian healthy, kiểm tra luồng cổng |
-| `preflight.py` | Kiểm tra trước buổi demo: container healthy, camera, 3 thiết bị online, DB, một chu trình cổng |
+| `preflight.py` | Kiểm tra trước buổi demo: container healthy, camera, 3 thiết bị online, DB, một chu trình cổng, detector ALPR |
 
 ## measure_latency.py - độ trễ cảm biến → barrier
 
@@ -134,6 +138,26 @@ python tools/bench_alpr.py --dir anh-mau --url http://localhost:8001 --summary r
   `results/alpr_summary.csv` (theo nhóm). Đổi chỗ ghi bằng `--csv` / `--summary`.
 - Nhầm lẫn ký tự chỉ tính cho ảnh đọc sai mà vẫn ra biển hợp lệ; căn hai biển bằng
   `difflib` nên không báo nhầm ký tự thừa/thiếu thành cặp nhầm.
+- `labels.csv` có thể có cột thêm (`source`, `download`); bench chỉ đọc
+  `filename`, `plate`, `note`.
+
+## fetch_alpr_samples.py - tải lại ảnh mẫu ALPR
+
+Ảnh trong `datasets/alpr_samples/` không commit vào git (xem `.gitignore`), chỉ
+`labels.csv` được commit. Máy khác clone repo chạy script này để có đủ ảnh:
+
+```bash
+python tools/fetch_alpr_samples.py                 # tải ảnh còn thiếu
+python tools/fetch_alpr_samples.py --force         # tải lại tất cả
+python tools/fetch_alpr_samples.py --dir anh-mau   # thư mục khác
+python tools/bench_alpr.py --dir datasets/alpr_samples
+```
+
+- Đọc cột `download` (URL ảnh) trong `labels.csv`; cột `source` là trang gốc để tra
+  giấy phép/ghi công, script không dùng.
+- Bỏ qua file đã có nên chạy lại nhiều lần vô hại; từ chối nội dung không phải
+  JPEG/PNG (ví dụ trang lỗi HTML) và trả exit code 1 nếu còn ảnh lỗi.
+- Chỉ dùng thư viện chuẩn, không cần `pip install`.
 
 ## soak_monitor.py - theo dõi soak test
 
@@ -182,7 +206,7 @@ python tools/preflight.py
 python tools/preflight.py --url http://localhost:8000 --capture-url http://localhost:8002
 ```
 
-Chạy sau khi `docker compose up -d` và `python capture-agent/app.py`; in PASS/FAIL cho 5 mục:
+Chạy sau khi `docker compose up -d` và `python capture-agent/app.py`; in PASS/FAIL cho 6 mục:
 
 1. **containers** - `docker compose ps` + `docker inspect` cho `mosquitto`, `postgres`,
    `backend`, `alpr`, `portal`: mọi dịch vụ phải `healthy` (hoặc `running` nếu không có healthcheck).
@@ -196,10 +220,15 @@ Chạy sau khi `docker compose up -d` và `python capture-agent/app.py`; in PASS
 5. **simulator** - một chu trình thật qua MQTT: publish `parking/gate/in/event` → chờ
    `gate/in/cmd` `barrier=open` → publish `gate/in/ack` (`barrier_opened`) và
    `gate/in/passed` → chờ `gate/in/cmd` `barrier=close`. In độ trễ open/close.
+6. **detector** - `GET /health` của alpr (mặc định `http://localhost:8001`): đọc
+   `PLATE_DETECTOR` từ biến môi trường hoặc `.env` (đổi bằng `--plate-detector`).
+   Nếu là `yolo_onnx` thì bắt buộc `detector="yolo_onnx"` và `yolo_loaded=true`, sai là
+   FAIL kèm gợi ý chạy `python tools/yolo/download_weights.py`; nếu là `roi` (mặc định)
+   thì chỉ in thông tin, không FAIL. Đổi địa chỉ bằng `--alpr-url`.
 
 - Mã thoát `1` nếu có mục FAIL, `0` khi tất cả PASS - dùng được trong CI hoặc trước giờ demo.
 - Mỗi mục FAIL in thêm dòng gợi ý xử lý nhanh (bật lại compose, chạy capture-agent, xem log backend...).
-- Một mục lỗi không làm dừng các mục còn lại: luôn in đủ 5 dòng để biết phải sửa gì.
+- Một mục lỗi không làm dừng các mục còn lại: luôn in đủ 6 dòng để biết phải sửa gì.
 - Chu trình thử tạo một phiên thật trong DB (và một dòng `gate_traces`); chạy trước khi lấy
   số liệu chính thức để lượt này không lẫn vào thống kê.
 - Kịch bản demo và chỗ điền số liệu: [docs/DEMO_SCRIPT.md](../docs/DEMO_SCRIPT.md).
