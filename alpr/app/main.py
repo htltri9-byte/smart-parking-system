@@ -50,14 +50,38 @@ class Pipeline:
         self.recognize(white)
         log.info("Warmup xong sau %d ms", int((time.perf_counter() - started) * 1000))
 
-    def _upscale(self, region: Region) -> np.ndarray:
+    def _fit_for_ocr(self, region: Region) -> np.ndarray:
+        """Thu vùng biển về khoảng [MIN_PLATE_WIDTH, OCR_MAX_WIDTH] trước khi OCR.
+
+        Quá nhỏ -> phóng to (tối đa 4 lần). Quá lớn -> thu nhỏ: chữ to làm RapidOCR
+        tách ký tự sai (67C-108.15 thành "67C108815", 50A-004.24 thành "O50O0044.24").
+        """
         image = region.image
         width = image.shape[1]
+        if width == 0:
+            return image
+        max_width = self.settings.ocr_max_width
+        if width > max_width:
+            scale = max_width / width
+            return cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         min_width = self.settings.min_plate_width
-        if width >= min_width or width == 0:
+        if width >= min_width:
             return image
         scale = min(4.0, min_width / width)
         return cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+    def _can_trust(self, region: Region) -> bool:
+        """Vùng cắt này có đủ căn cứ để coi là biển số không.
+
+        Bật yolo_onnx mà CHƯA đặt ROI thì nhánh dự phòng cắt toàn bộ khung ảnh;
+        OCR trên cả khung sẽ đọc chữ biển hiệu/quảng cáo rồi tạo "biển số" giả
+        (ví dụ 09T3-82199 từ ảnh chụp ngang hông xe VinFast). Vì vậy chỉ chấp nhận
+        khi vùng đó do YOLO cắt, hoặc khi đã đặt ROI để nhánh dự phòng cắt đúng
+        vùng camera.
+        """
+        if self.settings.detector != "yolo_onnx" or self.settings.roi is not None:
+            return True  # roi thuần, yolo (ultralytics), hoặc fallback cắt đúng ROI
+        return region.source == "yolo"
 
     def recognize(self, image: np.ndarray) -> Result:
         started = time.perf_counter()
@@ -68,13 +92,17 @@ class Pipeline:
         variants = [("goc", image), ("clahe", _clahe(image))]
         for label, variant in variants:
             for region in self.detector.detect(variant):
-                crop = self._upscale(region)
+                crop = self._fit_for_ocr(region)
                 lines = self.ocr.read(crop)
                 text, confidence = merge_lines(lines)
                 best_confidence = max(best_confidence, confidence)
                 if not text:
                     continue
                 raw_parts.append(f"{label}:{text}")
+                if not self._can_trust(region):
+                    # Chỉ log đầu chuỗi: vùng cả khung có thể là cả biển hiệu dài.
+                    log.info("Bỏ vùng ROI dự phòng (chưa đặt ROI): %.60s", text)
+                    continue
                 plate, valid = format_plate(text)
                 if valid:
                     return Result(
@@ -117,12 +145,26 @@ def get_pipeline() -> Pipeline:
     return pipeline
 
 
+def _detector_state() -> tuple[str, bool]:
+    """Tên detector đang dùng và YOLO ONNX có nạp được không (dùng cho /health)."""
+    if pipeline is None:
+        return settings.detector, False
+    detector = pipeline.detector
+    return detector.name, bool(getattr(detector, "yolo_loaded", False))
+
+
 @app.get("/health")
 def health() -> JSONResponse:
     """200 khi pipeline đã nạp model xong; 503 trong lúc warmup (dùng cho healthcheck)."""
     ready = pipeline is not None
+    detector, yolo_loaded = _detector_state()
     return JSONResponse(
-        {"status": "ok" if ready else "error", "ready": ready},
+        {
+            "status": "ok" if ready else "error",
+            "ready": ready,
+            "detector": detector,
+            "yolo_loaded": yolo_loaded,
+        },
         status_code=200 if ready else 503,
     )
 
@@ -137,7 +179,8 @@ async def recognize(image: UploadFile = File(...), debug: bool = Query(False)) -
     if frame is None:
         raise HTTPException(status_code=400, detail="không giải mã được ảnh (cần JPEG/PNG)")
 
-    result = get_pipeline().recognize(frame)
+    pipe = get_pipeline()
+    result = pipe.recognize(frame)
     body: dict[str, object] = {
         "plate": result.plate,
         "confidence": result.confidence,
@@ -146,4 +189,6 @@ async def recognize(image: UploadFile = File(...), debug: bool = Query(False)) -
     }
     if debug:
         body["raw"] = result.raw
+        # "yolo" | "roi_fallback" (FallbackDetector.last_mode) | "roi" (RoiDetector thuần).
+        body["detector_used"] = getattr(pipe.detector, "last_mode", "roi")
     return body

@@ -118,11 +118,45 @@ def build_ocr(settings: Settings) -> OcrEngine:
     raise ConfigError(f"OCR engine không hỗ trợ: {settings.ocr_engine!r}")
 
 
+OVERLAP_RATIO = 0.5  # hai ký tự gần nhau hơn nửa bề rộng ký tự -> coi là một
+
+
+def _stitch_row(row: list[TextLine]) -> str:
+    """Ghép một dòng theo toạ độ x, bỏ ký tự bị OCR đọc trùng.
+
+    RapidOCR hay trả hộp chồng lấn cho cùng một vùng ("92.81" và "19", hay
+    "99C-" + "-121.8" + "88"); nối thẳng chuỗi sẽ nhân đôi ký tự. Ở đây mỗi ký tự
+    được đặt tại tâm ô của nó rồi sắp theo x.
+    """
+    placed: list[tuple[float, float, str]] = []
+    for line in row:
+        text = line.text.strip()
+        if not text:
+            continue
+        step = max(1, line.x2 - line.x1) / len(text)
+        for offset, char in enumerate(text):
+            if not char.isspace():
+                placed.append((line.x1 + step * (offset + 0.5), step, char))
+    placed.sort()
+
+    kept: list[str] = []
+    last_center = last_step = -1.0
+    last_char = ""
+    for center, step, char in placed:
+        # Bỏ khi đúng ký tự đó bị đọc lại ở vị trí chồng lấn. Hai ký tự khác nhau
+        # đứng sát nhau là chữ thật ("...N18..." có '1' sát 'N') nên vẫn giữ.
+        if char == last_char and center - last_center < OVERLAP_RATIO * min(step, last_step):
+            continue
+        kept.append(char)
+        last_center, last_step, last_char = center, step, char
+    return "".join(kept)
+
+
 def merge_lines(lines: list[TextLine]) -> tuple[str, float]:
     """Ghép các đoạn chữ thành 1 chuỗi.
 
     Biển 1 dòng: nối theo trục x. Biển 2 dòng (xe máy): dòng trên trước, dòng dưới sau
-    theo toạ độ y của đoạn chữ.
+    theo toạ độ y của đoạn chữ. Ký tự bị OCR đọc trùng ở vùng chồng lấn bị bỏ.
     """
     if not lines:
         return "", 0.0
@@ -135,10 +169,5 @@ def merge_lines(lines: list[TextLine]) -> tuple[str, float]:
         else:
             rows.append([line])
 
-    ordered: list[TextLine] = []
-    for row in rows:
-        ordered.extend(sorted(row, key=lambda item: item.center_x))
-
-    text = "".join(line.text for line in ordered)
-    confidence = sum(line.confidence for line in ordered) / len(ordered)
-    return text, confidence
+    confidence = sum(line.confidence for line in lines) / len(lines)
+    return "".join(_stitch_row(row) for row in rows), confidence

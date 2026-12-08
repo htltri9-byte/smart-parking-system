@@ -11,5 +11,9 @@ mosquitto/data/
 *.pt
 *.onnx
 *.weights
-datasets/
+# Trọng số model không commit (đã nằm trong *.pt/*.onnx ở trên); giữ models/.gitkeep
+# Ảnh mẫu ALPR: giữ labels.csv để commit, bỏ ảnh (dùng lại: xem labels.csv)
+datasets/**
+!datasets/alpr_samples/
+!datasets/alpr_samples/labels.csv
 data/images/

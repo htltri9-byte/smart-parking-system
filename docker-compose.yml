@@ -56,9 +56,16 @@ services:
     environment:
       OCR_ENGINE: ${OCR_ENGINE:-rapidocr}
       PLATE_DETECTOR: ${PLATE_DETECTOR:-roi}
+      YOLO_ONNX: ${YOLO_ONNX:-/models/yolov8n_edge.onnx}
+      YOLO_CONF: ${YOLO_CONF:-0.25}
+      YOLO_IOU: ${YOLO_IOU:-0.45}
+      YOLO_PAD: ${YOLO_PAD:-0.08}
       ROI: ${ROI:-}
       YOLO_WEIGHTS: ${YOLO_WEIGHTS:-}
       MIN_PLATE_WIDTH: ${MIN_PLATE_WIDTH:-480}
+      OCR_MAX_WIDTH: ${OCR_MAX_WIDTH:-1280}
+    volumes:
+      - ./models:/models:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
       interval: 20s
