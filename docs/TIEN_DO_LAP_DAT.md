@@ -10,26 +10,30 @@ Cập nhật file này sau mỗi lần nối/test để không quên trạng th�
 
 ## 1. Trạng thái thiết bị hiện tại
 
-Cập nhật lần cuối: HC-SR04 "gờ giảm tốc" cổng vào (TRIG 25 / ECHO 26 qua cầu 1k/2k) đã nối và **detect OK** (người dùng xác nhận). Servo cổng vào + LCD cổng vào OK trước đó. Adapter 5 V/3 A đấu rail, đo 5.25–5.26 V.
+Cập nhật lần cuối: **servo cổng ra (GPIO 18)** đã nối dây (đỏ 5 V, nâu/đen GND, cam 18) và đã gắn **tụ 470 µF thứ 2** sát servo — **chưa test quay**. Việc kế tiếp: đo rail rồi chạy 2 lệnh `--dir out` (D1), sau đó nối bump cổng ra (D3).
+
+Trước đó: HC-SR04 passed cổng vào (27/14) xong (`parking/gate/in/passed` → barrier đóng ngay), bump cổng vào (25/26) OK, servo + LCD cổng vào OK, rail 5.25–5.26 V.
+
+> **IP mạng đã đổi**: laptop `10.248.13.67`, ESP32 `10.248.13.107` (trước là `10.33.81.x`). `MQTT_HOST` trong cả 2 `config.h` đã sửa thành `10.248.13.67`; board `gates` đã nạp lại, board `slots` **chưa** nạp lại.
 
 | Thiết bị | Đã nối? | Đã test? | Ghi chú |
 |---|---|---|---|
-| ESP32 board `gates` (COM3) | ✅ | ✅ | IP `10.33.81.107`, MQTT `10.33.81.67:1883`; `gate_in`+`gate_out` = **online**; ack `barrier_closed` OK |
+| ESP32 board `gates` (COM3) | ✅ | ✅ | IP `10.248.13.107`, MQTT `10.248.13.67:1883`; `gate_in`+`gate_out` = **online**; ack `barrier_closed` OK |
 | LCD cổng vào (PCF8574 @ `0x27`) | ✅ | ✅ | SDA 21 / SCL 22; đã hiện `Test LCD OK` |
 | LCD cổng ra (`0x3F`) | ❌ | ❌ | `OUT_LCD_ENABLED 0`; cần module khác địa chỉ mới bật |
 | Servo cổng vào (GPIO 13) | ✅ | ✅ | Rail bridge qua khe hở; barrier quay 0°→90°; ack `barrier_opened`/`barrier_closed` OK; rail 5.0 V ổn định |
-| Servo cổng ra (GPIO 18) | ❌ | chỉ log | Chưa nối dây |
+| Servo cổng ra (GPIO 18) | ✅ | ❌ | Đã nối dây + tụ thứ 2 sát servo; **chưa chạy lệnh test** |
 | HC-SR04 bump cổng vào (TRIG 25 / ECHO 26) | ✅ | ✅ | Cầu phân áp 1k/2k ở ECHO; `SENSORS_ENABLED 1`; đưa tay < 40 cm → detect OK |
-| HC-SR04 passed cổng vào (TRIG 27 / ECHO 14) | ❌ | ❌ | **bước kế tiếp** — cần cầu phân áp thứ 2 |
-| HC-SR04 bump cổng ra (TRIG 32 / ECHO 33) | ❌ | ❌ | chưa nối |
+| HC-SR04 passed cổng vào (TRIG 27 / ECHO 14) | ✅ | ✅ | Cầu phân áp thứ 2; điểm giữa ~3.3 V; `parking/gate/in/passed` OK → barrier đóng ngay |
+| HC-SR04 bump cổng ra (TRIG 32 / ECHO 33) | ❌ | ❌ | **bước kế tiếp, sau khi test servo cổng ra** |
 | HC-SR04 passed cổng ra (TRIG 4 / ECHO 5) | ❌ | ❌ | chưa nối |
 | Khu đỗ `slots` (4 ô) | ❌ | ❌ | **đã có board ESP32 riêng** (không cần mua thêm); chỉ có 2/4 cảm biến → 2 ô chạy thật, 2 ô để `tools/sim_esp32.py` |
 | Adapter 5 V 3 A | ✅ | ✅ | Đã đấu rail + GND chung; đo 5.25–5.26 V (chấp nhận) |
-| Tụ 470 µF ×5 | ✅ 1 cái | ✅ | 1 cái gắn rail (gần ESP32) OK; còn 4 cái dự phòng |
-| Trở 1k/2k (mỗi loại 50) | có | chưa dùng | làm cầu phân áp cho ECHO |
+| Tụ 470 µF ×5 | ✅ 2 cái | ✅ | #1 gần ESP32, #2 sát servo cổng ra (bù sụt áp trên dây dài); còn 3 cái dự phòng |
+| Trở 1k/2k (mỗi loại 50) | có | đang dùng | đã dùng 2 bộ (bump vào 26, passed vào 14); còn 2 bộ cho cổng ra |
 
 ### Cấu hình đang dùng (`config.h`)
-- `SENSORS_ENABLED 0` ← **tắt quét cảm biến** (chưa nối, tránh chân trôi gây event giả).
+- `SENSORS_ENABLED 1` (đã nối 2 cảm biến cổng vào; chỉ còn 2 chân ECHO **33, 5** trôi).
 - `IN_LCD_ENABLED 1`, `OUT_LCD_ENABLED 0`.
 - `I2C_SCAN_ON_BOOT 1`.
 - Ngưỡng: `DETECT_ON_CM 40`, `DETECT_OFF_CM 55`, `PUBLISH_COOLDOWN_MS 2000`, `SAMPLE_MS 200`.
@@ -58,6 +62,8 @@ Cập nhật lần cuối: HC-SR04 "gờ giảm tốc" cổng vào (TRIG 25 / EC
 13. Nối servo cổng vào GPIO 13 (Bước B) — OK, barrier 0°→90°, ack OK.
 14. Nối HC-SR04 bump cổng vào 25/26 + cầu phân áp 1k/2k → **detect OK**; `SENSORS_ENABLED 1`.
 15. **Còn trôi 4 chân**: ECHO passed vào (14), TRIG+ECHO cổng ra (32/33, 4/5). Chân TRIG do firmware lái (OUTPUT) nên vô hại; chỉ 3 chân ECHO trôi (14, 33, 5) có thể sinh bản tin rác → xem ghi chú ở mục 3.
+16. Nối HC-SR04 passed cổng vào 27/14 + cầu phân áp 1k/2k (Bước C2) → điểm giữa ~3.3 V, `parking/gate/in/passed` OK. Barrier đóng ngay khi vật qua cảm biến passed (không cần chờ `GATE_OPEN_SECONDS` 5 s). **Hết trôi GPIO 14**, còn 33 và 5.
+17. Đổi mạng: laptop sang `10.248.13.67`, ESP32 `10.248.13.107` → báo `[mqtt] lỗi rc=-2` với IP cũ. Sửa `MQTT_HOST` ở cả `firmware/gates` và `firmware/slots`, nạp lại `gates` → `gate_in`+`gate_out` online lại. Lưu ý: IP hotspot đổi mỗi lần bật/tắt.
 
 ---
 
@@ -102,8 +108,8 @@ Cập nhật lần cuối: HC-SR04 "gờ giảm tốc" cổng vào (TRIG 25 / EC
   ```
 - Test: đưa tay < 40 cm trước cảm biến → Serial `[gate:in] ...` + backend log `ALPR cổng in` + barrier mở.
 
-> ⚠️ Hiện `SENSORS_ENABLED 1` nhưng mới nối 1/8 cảm biến. Ba chân ECHO còn trôi là
-> **GPIO 14** (passed vào), **GPIO 33** và **GPIO 5** (cổng ra). Chân TRIG (27, 32, 4) do
+> ⚠️ Hiện `SENSORS_ENABLED 1` và đã nối 2/8 cảm biến. Hai chân ECHO còn trôi là
+> **GPIO 33** và **GPIO 5** (cổng ra). Chân TRIG (32, 4) do
 > firmware lái OUTPUT nên không trôi. Vì vậy có thể thấy bản tin rác
 > `parking/gate/out/passed` hoặc `.../in/passed`.
 > **Không cần thêm linh kiện nào** (vật tư giữ nguyên như `HUONG_DAN_LAP_DAT.md` mục 1: chỉ
@@ -117,7 +123,7 @@ Cập nhật lần cuối: HC-SR04 "gờ giảm tốc" cổng vào (TRIG 25 / EC
 > 3. **Tạm thời:** đặt `SENSORS_ENABLED 0` trong lúc đang đấu dây, nối xong cả 4 cảm biến của
 >    một cổng thì bật lại `1` để test.
 
-### Bước C2 — HC-SR04 passed cổng vào (TRIG 27 / ECHO 14)
+### Bước C2 — HC-SR04 passed cổng vào (TRIG 27 / ECHO 14) — ✅ ĐÃ XONG
 1. **Rút adapter** (vẫn giữ USB).
 2. VCC → rail +5 V, GND → rail GND.
 3. TRIG → GPIO **27** (nối thẳng).
@@ -133,24 +139,80 @@ Cập nhật lần cuối: HC-SR04 "gờ giảm tốc" cổng vào (TRIG 25 / EC
 6. Test: build + upload, đưa tay cách cảm biến passed < 40 cm → Serial `[gate:in] ...` /
    `parking/gate/in/passed`. Bỏ tay ra ≥ 55 cm rồi đưa lại → có bản tin mới (cooldown 2 s).
 
-### Bước D — Cổng ra (làm đúng thứ tự D1 → D4)
+### Bước D — Cổng ra (làm đúng thứ tự D1 → D4) — **đang ở D1, còn bước test**
 
-**D1 — Servo cổng ra (GPIO 18)**: đỏ → rail +5 V, nâu/đen → GND, cam → GPIO **18**.
-Đo rail khi servo quay (không tụt dưới ~4.8 V). Test:
+**D1 — Servo cổng ra (GPIO 18)** — đã nối dây, còn đo + test:
+1. ~~Rút adapter (giữ USB).~~ ✅
+2. ~~Đỏ → rail +5 V, nâu/đen → GND, cam → GPIO **18**.~~ ✅
+3. ~~Tụ 470 µF **thứ 2** sát servo cổng ra (+ vào 5 V, − vào GND).~~ ✅
+   (Lý do: tụ gần nguồn không cấp được đỉnh dòng cho servo ở xa — dây dài có điện trở/độ tự cảm.
+   Nếu dây ngắn < 15 cm thì 1 tụ có thể đủ; cách đúng là đo rail lúc servo quay rồi mới quyết định.)
+4. Cắm adapter, đo rail: **4.9–5.25 V**. Đo lại đúng lúc servo quay: không tụt dưới ~4.8 V — **làm bước này**.
+5. Không cần sửa code (`OUT_PIN_SERVO 18` đã có trong `config.h`).
+6. Test:
 ```
 python tools/test_gate_cmd.py --dir out --barrier open
 python tools/test_gate_cmd.py --dir out --barrier close
 ```
-Mong đợi Serial `[servo:out] barrier open (0 deg, ...)` → `[ack:out] barrier_opened`.
+Mong đợi Serial `[servo:out] barrier open (0 deg, ...)` → `[ack:out] barrier_opened`; MQTT có
+`parking/gate/out/cmd` rồi `parking/gate/out/ack`. Nếu board reset (`=== gates: ... ===` lặp lại)
+thì nguồn yếu: kiểm tra mass chung và cực tụ.
 
 **D2 — LCD cổng ra (tuỳ chọn)**: cắm vào bus I2C chung (SDA 21 / SCL 22), xem log `[i2c]`.
 - Có `0x3F` → đặt `OUT_LCD_ENABLED 1` rồi build lại.
 - Chỉ có `0x27` (trùng địa chỉ) → **giữ `OUT_LCD_ENABLED 0`**, bỏ qua bước này; muốn dùng thì
   đổi jumper A0/A1/A2 trên module hoặc mua module địa chỉ khác.
 
-**D3 — HC-SR04 bump cổng ra**: VCC 5 V, GND, TRIG **32**, ECHO **33** qua cầu phân áp thứ 3.
+**D3 — HC-SR04 bump cổng ra (TRIG 32 / ECHO 33)** — bước kế tiếp sau khi test D1:
+1. **Rút adapter** (giữ USB).
+2. VCC → rail +5 V, GND → rail GND.
+3. TRIG → GPIO **32** (nối thẳng).
+4. ECHO → cầu phân áp **thứ 3** (giống 2 cầu trước):
+   ```
+   ECHO ──[1kΩ]──┬── GPIO 33
+                 │
+               [2kΩ]
+                 │
+                GND
+   ```
+5. Cắm adapter, đo điểm giữa: **3.2–3.4 V**, không được ~5 V.
+   Gợi ý hàng breadboard (giống cầu bump cổng vào): ECHO + chân 1 của trở 1k chung 1 hàng;
+   điểm giữa (chân 2 trở 1k + chân 1 trở 2k + dây GPIO 33) chung 1 hàng cách đó 4 hàng;
+   chân 2 trở 2k + dây GND chung 1 hàng cách điểm giữa 4 hàng.
+6. Không sửa code (`OUT_PIN_TRIG_BUMP 32` / `OUT_PIN_ECHO_BUMP 33` đã có), không cần nạp lại.
+7. Test: đưa tay cách cảm biến < 40 cm → Serial `[gate:out] ...` và MQTT `parking/gate/out/event`.
+   Lưu ý: `event` cổng **ra** là lệnh mở barrier cổng ra nếu backend đang chạy; muốn chỉ xem cảm biến
+   thì tắt backend hoặc chấp nhận barrier tự mở.
+   ```
+   docker compose exec -T mosquitto mosquitto_sub -h localhost -t 'parking/gate/out/#' -v
+   ```
+   Mong đợi: 1 bản tin mỗi lượt (cooldown 2 s). Bỏ tay ra ≥ 55 cm rồi đưa lại → có bản tin mới.
 
-**D4 — HC-SR04 passed cổng ra**: VCC 5 V, GND, TRIG **4**, ECHO **5** qua cầu phân áp thứ 4.
+**D4 — HC-SR04 passed cổng ra (TRIG 4 / ECHO 5)** — cầu phân áp thứ 4, làm y như D3:
+
+Dùng 3 hàng trống mới, ví dụ **42, 46, 50** (D3 đã dùng 30/34/38). Tất cả cắm ở nửa trái (cột a–e).
+
+| Hàng | Cắm gì |
+|---|---|
+| 42 | dây ECHO (cột c) + chân 1 trở **1 kΩ** (cột a) |
+| 46 | chân 2 trở 1 kΩ (cột a) + chân 1 trở **2 kΩ** (cột b) + dây tới **GPIO 5** (cột d) |
+| 50 | chân 2 trở 2 kΩ (cột b) + dây GND (cột e) |
+
+1. **Rút adapter** (giữ USB).
+2. VCC → rail +5 V, GND → rail GND.
+3. TRIG → GPIO **4** (nối thẳng, không trở).
+4. ECHO → hàng **42** (đầu cầu phân áp).
+5. Kiểm tra **khi chưa cấp điện**, thang 20 kΩ: hàng 42–46 ≈ **1.0**; hàng 46–50 ≈ **2.0**; hàng 42–50 ≈ **3.0**.
+6. Cắm adapter. Đo thanh đỏ 4.9–5.25 V. Đo hàng **46** (que đen ở GND): **3.2–3.4 V**.
+   - ~5 V → trở 1 kΩ hở hoặc que đang chạm hàng 42.
+   - 0 V → trở 2 kΩ hở hoặc mất GND.
+   - **Tuyệt đối không để 5 V vào GPIO 5.**
+7. Không sửa code (`OUT_PIN_TRIG_PASSED 4` / `OUT_PIN_ECHO_PASSED 5` đã có), không nạp lại.
+8. Test: tắt backend trước (`docker compose stop backend`), mở
+   `docker compose exec -T mosquitto mosquitto_sub -h localhost -t 'parking/gate/out/#' -v`,
+   đưa tay qua cảm biến → `parking/gate/out/passed`.
+9. Test thật (bật lại backend `docker compose start backend`): `--dir out --barrier open` → đưa tay
+   qua passed → barrier **đóng ngay**, không đợi 5 s.
 
 Sau D4, cả 4 chân ECHO (26, 14, 33, 5) đều có cầu phân áp 1k/2k → không còn chân nào trôi.
 Test cuối: đưa tay lần lượt qua 4 cảm biến, mỗi lần chỉ đúng 1 bản tin `event`/`passed` của
@@ -192,3 +254,7 @@ docker compose exec -T mosquitto mosquitto_sub -h localhost -t 'parking/#' -v
 # preflight
 python tools/preflight.py
 ```
+
+> **Mỗi lần đổi mạng/hotspot**: chạy `ipconfig`, nếu IP laptop đổi thì sửa `MQTT_HOST` trong
+> `firmware/gates/include/config.h` **và** `firmware/slots/include/config.h`, rồi nạp lại board.
+> Lần gần nhất: laptop `10.248.13.67`, board `10.248.13.107`.
