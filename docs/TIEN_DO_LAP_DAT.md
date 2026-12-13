@@ -106,7 +106,8 @@ Trước đó: HC-SR04 passed cổng vào (27/14) xong (`parking/gate/in/passed`
   ```
   py -3.12 -m platformio run -d firmware/gates -t upload
   ```
-- Test: đưa tay < 40 cm trước cảm biến → Serial `[gate:in] ...` + backend log `ALPR cổng in` + barrier mở.
+- Test: đưa tay < 40 cm trước cảm biến → MQTT `parking/gate/in/event` + backend log `ALPR cổng in` + barrier mở.
+  (Cảm biến không in gì ra Serial; chỉ xem được qua MQTT.)
 
 > ⚠️ Hiện `SENSORS_ENABLED 1` và đã nối 2/8 cảm biến. Hai chân ECHO còn trôi là
 > **GPIO 33** và **GPIO 5** (cổng ra). Chân TRIG (32, 4) do
@@ -180,7 +181,9 @@ thì nguồn yếu: kiểm tra mass chung và cực tụ.
    điểm giữa (chân 2 trở 1k + chân 1 trở 2k + dây GPIO 33) chung 1 hàng cách đó 4 hàng;
    chân 2 trở 2k + dây GND chung 1 hàng cách điểm giữa 4 hàng.
 6. Không sửa code (`OUT_PIN_TRIG_BUMP 32` / `OUT_PIN_ECHO_BUMP 33` đã có), không cần nạp lại.
-7. Test: đưa tay cách cảm biến < 40 cm → Serial `[gate:out] ...` và MQTT `parking/gate/out/event`.
+7. Test: đưa tay cách cảm biến < 40 cm → **MQTT** `parking/gate/out/event`.
+   (Firmware **không** in bản tin cảm biến ra Serial — chỉ in lỗi gửi `[mqtt] gửi thất bại`.
+   Vì vậy phải xem bằng `mosquitto_sub`, không nhìn Serial mà đoán.)
    Lưu ý: `event` cổng **ra** là lệnh mở barrier cổng ra nếu backend đang chạy; muốn chỉ xem cảm biến
    thì tắt backend hoặc chấp nhận barrier tự mở.
    ```
