@@ -169,5 +169,13 @@ def merge_lines(lines: list[TextLine]) -> tuple[str, float]:
         else:
             rows.append([line])
 
+    # Sắp xếp các dòng theo chiều dọc (dòng trên trước). Nếu OCR trả khung bị xoay 180°
+    # (dòng chữ có chữ cái bị đẩy xuống dưới), ưu tiên dòng có chữ cái lên trước để
+    # biển số đọc đúng thứ tự trên->dưới.
+    def _row_has_letter(row: list[TextLine]) -> bool:
+        return any(any(ch.isalpha() for ch in line.text) for line in row)
+
+    rows.sort(key=lambda row: (0 if _row_has_letter(row) else 1, min(line.center_y for line in row)))
+
     confidence = sum(line.confidence for line in lines) / len(lines)
     return "".join(_stitch_row(row) for row in rows), confidence
