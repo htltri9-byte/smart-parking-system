@@ -84,6 +84,20 @@ Ghi chú về `gate_traces`:
   `id,gate,session_id,t_event_recv,t_capture_done,t_alpr_done,t_cmd_published,t_ack_recv,ok,note,alpr_service_ms,capture_ms,alpr_ms,decide_ms,barrier_ms,total_ms`
   (`ok` ghi `1`/`0`; chặng thiếu mốc để trống)
 
+### Thống kê & dự báo (giai đoạn 6)
+- `GET /api/stats` trả
+  ```json
+  {"total_sessions":120,"inside":5,"exited":115,"total_events":4737,
+   "slots":{"total":4,"occupied":1},"avg_stay_minutes":42.5,"entries_last_24h":12}
+  ```
+- `GET /api/forecast?hours=6` trả
+  ```json
+  {"generated_at":"...","hours":6,"method":"moving_average_hourly",
+   "current_occupied":5,"slot_total":4,
+   "predictions":[{"hour":"...","predicted_entries":3.2,"predicted_occupied":6}]}
+  ```
+  `hours` từ 1 đến 24, mặc định 6. Khi CSDL rỗng vẫn trả 200 với số 0.
+
 ### ALPR (cổng 8001), giai đoạn 3
 - `GET /health` trả `{"status":"ok","ready":true,"detector":"roi","yolo_loaded":false}`
   khi pipeline đã nạp model xong; trong lúc warmup trả HTTP **503** với

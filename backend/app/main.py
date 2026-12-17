@@ -8,6 +8,7 @@ from sqlalchemy import select, text
 
 from .config import settings
 from .db import SessionLocal, init_db
+from .forecast import compute_stats, forecast_occupancy
 from .models import Event, GateTrace, ParkingSession, Slot
 from .mqtt_client import bridge, iso, slot_to_dict
 from .traces import trace_to_dict, traces_to_csv
@@ -76,6 +77,20 @@ def get_events(limit: int = Query(50, ge=1, le=500)):
             {"id": e.id, "ts": iso(e.ts), "topic": e.topic, "payload": e.payload}
             for e in rows
         ]
+
+
+@app.get("/api/stats")
+def get_stats():
+    """Thống kê tổng quan bãi xe (giai đoạn 6)."""
+    with SessionLocal() as db:
+        return compute_stats(db)
+
+
+@app.get("/api/forecast")
+def get_forecast(hours: int = Query(6, ge=1, le=24)):
+    """Dự báo số xe trong bãi cho `hours` giờ tới (giai đoạn 6)."""
+    with SessionLocal() as db:
+        return forecast_occupancy(db, hours)
 
 
 @app.get("/api/sessions")

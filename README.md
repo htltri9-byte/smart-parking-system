@@ -148,7 +148,7 @@ Mọi module phải khớp [docs/CONTRACT.md](docs/CONTRACT.md) — muốn đổ
 | ALPR | 8001 | `POST /recognize` → `{"plate":"29B-12345","confidence":0.91,"ms":320}` |
 | Capture | 8002 | `GET /capture` → ảnh JPEG (chạy ngoài Docker) |
 
-`GET /api/stats` và `GET /api/forecast` sẽ thêm ở giai đoạn 6.
+`GET /api/stats` và `GET /api/forecast` đã thêm ở giai đoạn 6 (xem docs/CONTRACT.md).
 
 > **Sơ đồ chân ESP32 đang dùng** (board gộp `firmware/gates`, chân thật trong `include/config.h`): cổng vào — HC-SR04 gờ TRIG 25/ECHO 26, sau barrier TRIG 27/ECHO 14, servo 13, LCD `0x27`; cổng ra — TRIG 32/ECHO 33, TRIG 4/ECHO 5, servo 18, LCD `0x3F` (chưa bật). Mọi ECHO **qua cầu phân áp 1k/2k**; I2C SDA 21, SCL 22. Board `slots` dùng chân riêng, hiện giả lập bằng `tools/sim_esp32.py`.
 
