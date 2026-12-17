@@ -8,7 +8,7 @@ Hệ thống quản lý bãi xe thông minh: cảm biến ở gờ giảm tốc 
 
 - Xe qua gờ giảm tốc thì ESP32 báo sự kiện qua MQTT, hệ thống tự chụp ảnh và đọc biển số (YOLOv8 + OCR, mục tiêu dưới 500 ms).
 - Mở và đóng barrier bằng servo, hiển thị biển số và số ô trống lên LCD/LED.
-- Theo dõi 4 ô đỗ bằng cảm biến siêu âm HC-SR04, đẩy trạng thái lên Web Portal qua WebSocket.
+- Theo dõi 2 ô đỗ bằng cảm biến siêu âm HC-SR04 (ô 3-4 giữ trong CSDL nhưng không hiển thị), đẩy trạng thái lên Web Portal qua WebSocket.
 - Điều phối nội bộ: gợi ý khu còn chỗ, dự báo mật độ bằng mô hình học máy.
 - Toàn bộ dịch vụ đóng gói bằng Docker Compose (riêng `capture-agent` chạy ngoài Docker).
 
@@ -72,7 +72,7 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 - **Board `gates` (1 ESP32):** đã nạp firmware `firmware/gates`, MQTT `online` cho cả `gate_in` và `gate_out`.
 - **Cổng vào:** servo barrier ✅, LCD `0x27` ✅, HC-SR04 gờ giảm tốc ✅ (đã test phát hiện).
 - **Cổng ra:** chưa đấu servo/LCD/cảm biến — `OUT_LCD_ENABLED 0`.
-- **Khu đỗ `slots`:** chưa có board → giả lập bằng `tools/sim_esp32.py` (chỉ chạy khi board thật tắt, tránh trùng topic).
+- **Khu đỗ `slots`:** chỉ dùng 2 ô (ô 3-4 giữ trong CSDL nhưng không hiển thị); chưa có board → giả lập bằng `tools/sim_esp32.py`.
 - **Còn lại:** servo + LCD cổng ra, HC-SR04 `passed` cổng vào, bump/pass cổng ra; đặt `ROI` + YOLO weights cho ALPR.
 
 ## Công nghệ
@@ -171,9 +171,9 @@ Chi tiết trong [AGENTS.md](AGENTS.md). Tóm tắt:
 | 1. Backend lõi | 3 | FastAPI nhận MQTT, lưu CSDL, REST + WebSocket, simulator | Simulator gửi bản tin → dòng mới trong CSDL và qua WebSocket | ✅ |
 | 2. Firmware | 3–4 | 2 sketch ESP32: `gates` (cổng vào + ra gộp 1 board) và `slots` | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | 🟡 `gates` đã nạp & chạy: MQTT `online` cả 2 cổng, servo + LCD + HC-SR04 gờ cổng vào đã test OK; còn servo/LCD/cảm biến cổng ra, `passed` cổng vào và board `slots` (đang giả lập) |
 | 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 dịch vụ + detector `roi`/`yolo_onnx` đã có; cần trọng số thật và bộ ảnh mẫu của nhóm |
-| 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | ⬜ |
+| 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier (chỉ khi đọc được biển) → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | 🟡 |
 | 5. Web Portal | 6–7 | Lưới ô đỗ thời gian thực, lịch sử, tìm biển số, thống kê | Portal hiển thị đúng trạng thái realtime | ⬜ |
-| 6. AI dự báo | 8 | Dữ liệu mô phỏng, Random Forest, API dự báo, hiện lên portal | Dự báo trả về và hiển thị được | ⬜ |
+| 6. AI dự báo | 8 | Dữ liệu mô phỏng, Random Forest, API dự báo, hiện lên portal | `GET /api/stats`, `GET /api/forecast` đã có; biểu đồ portal còn thiếu | 🟡 |
 | 7. Đo đạc | 9 | Đo độ trễ cảm biến→barrier, độ chính xác ALPR, xuất CSV | Có CSV số liệu | 🟡 `tools/measure_latency.py` (sim/live) và `tools/bench_alpr.py` đã có; cần đo trên phần cứng thật |
 | 8. Hoàn thiện | 10 | Healthcheck, restart policy, README, kịch bản demo | Demo chạy trọn | ⬜ |
 

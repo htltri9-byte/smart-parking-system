@@ -14,15 +14,15 @@ Cập nhật lần cuối: 22/11/2026.
 |---|---|---|
 | Docker stack | ✅ đang chạy | `docker compose ps` → mosquitto, postgres (healthy), backend, alpr, portal đều `Up` |
 | Backend lõi (giai đoạn 1) | ✅ | `backend/app/main.py`, `mqtt_client.py`, `models.py` |
-| Luồng cổng (giai đoạn 4) | ✅ code xong, chưa test với thiết bị thật | `backend/app/gate_flow.py` |
+| Luồng cổng (giai đoạn 4) | ✅ code xong, barrier chỉ mở sau khi ALPR đọc được biển | `backend/app/gate_flow.py` |
 | Web Portal (giai đoạn 5) | ✅ | `portal/site/`, nginx proxy `/api/` + `/ws` |
-| ALPR (giai đoạn 3) | 🟡 chạy được, **chưa có ảnh biển thật để đo** | `OCR_ENGINE=rapidocr`, `PLATE_DETECTOR=roi`, `ROI` rỗng = đọc toàn ảnh |
+| ALPR (giai đoạn 3) | 🟡 chạy được, đã đặt `ROI=0.28,0.10,0.66,0.55`, p95 220 ms, merge 2 dòng đã sửa | `OCR_ENGINE=rapidocr`, `PLATE_DETECTOR=roi` |
 | Firmware `gate_in` | 🟡 build OK, `config.h` đã điền thật | WiFi `Note13 Pro`, `MQTT_HOST 10.33.81.67` |
-| Firmware `gate_out` | 🔴 build OK nhưng `config.h` còn placeholder | `YOUR_WIFI_SSID`, `192.168.1.5` |
+| Firmware `gate_out` | ✅ gộp trong board `gates`, đã điền WiFi/MQTT thật | `firmware/gates/include/config.h` |
 | Firmware `slots` | 🔴 build OK nhưng `config.h` còn placeholder | như trên |
-| capture-agent | 🟡 chạy được, **chưa có camera/ảnh** | `data/images/` rỗng, chưa có ảnh phiên nào |
-| Dữ liệu CSDL | 🔴 rỗng | chưa có `sessions`, chưa có ảnh |
-| Giai đoạn 6 (dự báo) | 🔴 chưa làm | `forecast/` chỉ có `.gitkeep` |
+| capture-agent | 🟡 chạy được với camera điện thoại IP Webcam, flip hv | `CAMERA_SOURCE=http://10.248.13.245:8080/video` |
+| Dữ liệu CSDL | ✅ đã dọn dữ liệu test, giữ slots | sessions/plate_reads/gate_traces/events = 0 |
+| Giai đoạn 6 (dự báo) | ✅ API `/api/stats`, `/api/forecast` đã có | `backend/app/forecast.py` |
 | Giai đoạn 7 (đo đạc) | 🔴 chưa làm | chưa có CSV số liệu |
 | IntelliSense VS Code | 🟡 đã cấu hình | `.vscode/c_cpp_properties.json` (chưa commit), `compile_commands.json` đã sinh cho các board firmware |
 
