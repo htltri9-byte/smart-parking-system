@@ -11,6 +11,7 @@ Biến môi trường:
     CAMERA_SOURCE    số thứ tự camera (0), URL luồng (http://IP:8080/video), hoặc file video
     CAMERA_WIDTH     mặc định 1280
     CAMERA_HEIGHT    mặc định 720
+    CAMERA_FLIP      xoay/lật khung hình: none (mặc định), h, v, hv, cw, ccw (xem FLIP_CODES, ROTATE_CODES)
     CAPTURE_PORT     mặc định 8002
     JPEG_QUALITY     mặc định 85
     STALE_AFTER_S    tuổi tối đa của khung hình, mặc định 5 (giây)
@@ -38,6 +39,36 @@ WARMUP_FRAMES = 3
 # FPS giả định cho file video không khai báo FPS.
 DEFAULT_FILE_FPS = 25.0
 
+# Chế độ lật khung hình (mã cv2.flip: 1 = ngang, 0 = dọc, -1 = cả hai = xoay 180°).
+# Camera gắn ngược hoặc gương -> đặt CAMERA_FLIP cho ảnh đúng chiều.
+FLIP_CODES: dict[str, int | None] = {
+    "none": None,
+    "0": None,
+    "h": 1,
+    "horizontal": 1,
+    "mirror": 1,
+    "v": 0,
+    "vertical": 0,
+    "hv": -1,
+    "vh": -1,
+    "180": -1,
+    "rotate180": -1,
+}
+# Xoay 90° khung hình (mã cv2.rotate): điện thoại quay dọc hoặc gắn xoay -> đặt cw/ccw.
+ROTATE_CODES: dict[str, int | None] = {
+    "cw": cv2.ROTATE_90_CLOCKWISE,
+    "90": cv2.ROTATE_90_CLOCKWISE,
+    "rotate90": cv2.ROTATE_90_CLOCKWISE,
+    "ccw": cv2.ROTATE_90_COUNTERCLOCKWISE,
+    "270": cv2.ROTATE_90_COUNTERCLOCKWISE,
+    "rotate270": cv2.ROTATE_90_COUNTERCLOCKWISE,
+}
+DEFAULT_FLIP = "none"
+
+
+def _valid_flip_names() -> set[str]:
+    return set(FLIP_CODES) | set(ROTATE_CODES)
+
 
 def _env_int(name: str, default: int) -> int:
     try:
@@ -55,6 +86,19 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def _env_flip(name: str, default: str) -> str:
+    raw = (os.getenv(name) or default).strip().lower()
+    if raw in _valid_flip_names():
+        return raw
+    log.warning(
+        "CAMERA_FLIP=%r không hợp lệ (chỉ nhận %s), dùng %s",
+        raw,
+        ", ".join(sorted(_valid_flip_names())),
+        default,
+    )
+    return default
+
+
 @dataclass(frozen=True)
 class Settings:
     source: str
@@ -63,6 +107,25 @@ class Settings:
     port: int
     jpeg_quality: int
     stale_after_s: float
+    flip: str = DEFAULT_FLIP
+
+    @property
+    def flip_code(self) -> int | None:
+        """Mã cv2.flip theo CAMERA_FLIP, None = không lật."""
+        return FLIP_CODES.get(self.flip, None)
+
+    @property
+    def rotate_code(self) -> int | None:
+        """Mã cv2.rotate theo CAMERA_FLIP, None = không xoay 90°."""
+        return ROTATE_CODES.get(self.flip, None)
+
+    def apply_transform(self, frame: object) -> object:
+        """Áp CAMERA_FLIP lên khung hình: lật hoặc xoay 90°."""
+        if self.flip_code is not None:
+            return cv2.flip(frame, self.flip_code)
+        if self.rotate_code is not None:
+            return cv2.rotate(frame, self.rotate_code)
+        return frame
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -73,6 +136,7 @@ class Settings:
             port=_env_int("CAPTURE_PORT", 8002),
             jpeg_quality=_env_int("JPEG_QUALITY", 85),
             stale_after_s=_env_float("STALE_AFTER_S", 5.0),
+            flip=_env_flip("CAMERA_FLIP", DEFAULT_FLIP),
         )
 
 
@@ -137,6 +201,7 @@ class FrameReader:
                 "source": self._config.source,
                 "source_kind": self._kind,
                 "frame_size": None if self._frame_size is None else list(self._frame_size),
+                "flip": self._config.flip,
                 "stale_after_s": self._config.stale_after_s,
                 "last_error": self._last_error,
             }
@@ -160,6 +225,8 @@ class FrameReader:
                 self._release()
                 self._stop.wait(RETRY_DELAY_S)
                 continue
+
+            frame = self._config.apply_transform(frame)
 
             with self._lock:
                 self._frame = frame
@@ -246,12 +313,13 @@ reader = FrameReader(settings)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info(
-        "capture-agent: nguồn=%s (%s), %dx%d, cổng %d",
+        "capture-agent: nguồn=%s (%s), %dx%d, cổng %d, lật=%s",
         settings.source,
         source_kind(settings.source),
         settings.width,
         settings.height,
         settings.port,
+        settings.flip,
     )
     reader.start()
     yield

@@ -33,7 +33,12 @@ def main():
     ap.add_argument("--port", type=int, default=1883)
     ap.add_argument("--interval", type=float, default=2.0, help="giây giữa các lần đổi trạng thái")
     ap.add_argument("--count", type=int, default=0, help="số vòng (0 = chạy mãi)")
+    ap.add_argument("--slots-only", action="store_true",
+                    help="chỉ giả lập ô đỗ (không publish event cổng, không ghi đè status cổng)")
+    ap.add_argument("--slots", default="",
+                    help='chỉ giả lập các ô này, ví dụ "3,4" (rỗng = cả 4 ô)')
     args = ap.parse_args()
+    slot_ids = [int(x) for x in args.slots.split(",") if x.strip()] or list(range(1, NUM_SLOTS + 1))
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="sim-esp32")
 
@@ -45,20 +50,20 @@ def main():
     client.subscribe(f"{PREFIX}/gate/+/cmd", qos=1)
     client.loop_start()
 
-    for dev in ("gate_in", "gate_out", "slots"):
+    for dev in ("slots",) if args.slots_only else ("gate_in", "gate_out", "slots"):
         pub(client, f"device/{dev}/status", "online", retain=True)
 
     occupied = [False] * NUM_SLOTS
     n = 0
     try:
         while args.count == 0 or n < args.count:
-            i = random.randrange(NUM_SLOTS)
+            i = random.choice(slot_ids) - 1
             occupied[i] = not occupied[i]
             dist = round(random.uniform(3, 12), 1) if occupied[i] else round(random.uniform(25, 60), 1)
             pub(client, f"slot/{i + 1}/state",
                 {"slot": i + 1, "occupied": occupied[i], "distance_cm": dist, "ts": time.time()})
             print(f"ô {i + 1}: {'có xe' if occupied[i] else 'trống'}")
-            if n % 3 == 0:
+            if not args.slots_only and n % 3 == 0:
                 gate = random.choice(["in", "out"])
                 threading.Thread(target=gate_cycle, args=(client, gate), daemon=True).start()
                 print(f"cổng {gate}: xe tới")

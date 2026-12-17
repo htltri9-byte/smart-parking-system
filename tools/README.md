@@ -15,12 +15,35 @@ Windows PowerShell: chạy `$env:PYTHONUTF8="1"` trước khi chạy các script
 | `bench_alpr.py` | Đo độ đúng và p50/p95 của dịch vụ ALPR trên thư mục ảnh có nhãn |
 | `fetch_alpr_samples.py` | Tải lại ảnh mẫu ALPR theo `labels.csv` (ảnh không commit vào git) |
 | `collect_samples.py` | Chụp ảnh mẫu từ capture-agent và ghi nhãn biển số |
-| `sim_esp32.py` | Giả lập 3 ESP32 (cổng vào, cổng ra, khu đỗ) qua MQTT |
+| `sim_esp32.py` | Giả lập 3 ESP32 (cổng vào, cổng ra, khu đỗ) qua MQTT; `--slots-only --slots 3,4` để chỉ giả lập ô chưa có cảm biến |
 | `sim_gate_cycles.py` | Giả lập N lượt xe vào cổng, có ack servo, sinh dòng `gate_traces` |
 | `export_latency.py` | Tổng hợp `gate_traces` thành p50/p95/TB/max, in markdown + ghi CSV |
 | `soak_monitor.py` | Theo dõi soak test: online/offline, im lặng ô đỗ, MQTT của backend |
 | `chaos_test.py` | Chaos test compose: stop/start từng dịch vụ, đo thời gian healthy, kiểm tra luồng cổng |
 | `preflight.py` | Kiểm tra trước buổi demo: container healthy, camera, 3 thiết bị online, DB, một chu trình cổng, detector ALPR |
+| `set_mqtt_host.py` | Dò IP WiFi của laptop và sửa `MQTT_HOST` trong `config.h` của board `gates` + `slots` |
+
+## set_mqtt_host.py - sửa MQTT_HOST theo IP laptop
+
+Hotspot điện thoại cấp dải IP mới mỗi lần bật, nên IP laptop thay đổi. Board nối Mosquitto
+theo `MQTT_HOST` trong `firmware/*/include/config.h`, vì vậy phải sửa và nạp lại.
+
+```bash
+python tools/set_mqtt_host.py                # dò IP, sửa 2 config.h, hỏi có nạp board không
+python tools/set_mqtt_host.py --dry-run      # chỉ in ra, không ghi
+python tools/set_mqtt_host.py --host 10.5.0.2  # ép IP
+python tools/set_mqtt_host.py --yes          # không hỏi, nạp cả 2 board
+python tools/set_mqtt_host.py --only gates   # chỉ board gates
+```
+
+- Đọc `ipconfig`, bỏ qua adapter ảo (Docker/WSL/Hyper-V/VirtualBox) và địa chỉ
+  `169.254.x` (chưa có mạng). Ưu tiên adapter có default gateway.
+- Nhiều IP cùng dùng được thì hỏi chọn số; một IP thì tự chọn.
+- Không adapter nào có gateway thì in cảnh báo: hotspot có thể đang tắt.
+- Chỉ sửa dòng `#define MQTT_HOST`, giữ nguyên CRLF và các dòng khác.
+- Chỉ nạp board khi file có thay đổi; cần đóng Serial Monitor trước (cổng COM bận).
+- Chỉ dùng thư viện chuẩn, không cần `pip install`.
+- Mã thoát: `1` khi không dò được IP hoặc thiếu `config.h`.
 
 ## measure_latency.py - độ trễ cảm biến → barrier
 
