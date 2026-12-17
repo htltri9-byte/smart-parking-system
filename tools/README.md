@@ -22,6 +22,7 @@ Windows PowerShell: chạy `$env:PYTHONUTF8="1"` trước khi chạy các script
 | `chaos_test.py` | Chaos test compose: stop/start từng dịch vụ, đo thời gian healthy, kiểm tra luồng cổng |
 | `preflight.py` | Kiểm tra trước buổi demo: container healthy, camera, 3 thiết bị online, DB, một chu trình cổng, detector ALPR |
 | `set_mqtt_host.py` | Dò IP WiFi của laptop và sửa `MQTT_HOST` trong `config.h` của board `gates` + `slots` |
+| `set_camera_host.py` | Dò IP điện thoại chạy IP Webcam (quét cổng 8080) và in lệnh chạy `capture-agent`; có thể ghi file chạy nhanh hoặc tự chạy |
 
 ## set_mqtt_host.py - sửa MQTT_HOST theo IP laptop
 
