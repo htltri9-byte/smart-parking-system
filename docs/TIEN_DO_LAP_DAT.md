@@ -306,6 +306,10 @@ Test cuối: đưa tay lần lượt qua 4 cảm biến, mỗi lần chỉ đún
 - **Bench ALPR** `datasets/alpr_samples` (15 ảnh, detector `roi`, chưa đặt `ROI`): đúng 12/15
   (80,0%), hợp lệ 15/15, p50 698 ms, p95 839 ms (chưa đạt p95 < 500 ms). Đã ghi
   `results/alpr_bench.csv`, `results/alpr_summary.csv`.
+- **ROI + p95 (17/12/2026)**: đặt `ROI=0.28,0.10,0.66,0.55` trong `.env` (vùng biển số
+  trên khung camera). Đo trên 15 khung hình camera: p50 194 ms, p95 220 ms (đạt < 500 ms).
+  Ghi `results/alpr_bench_roi.csv`, `results/alpr_summary_roi.csv`. Cần đo lại trên biển số thật
+  (khung hình hiện tại là màn hình laptop, có nhiễu moiré).
 - Đặt `ROI` trong `.env`, `docker compose up -d alpr`, đo p95 < 500 ms.
 - Commit: docs + `firmware/gates` + `config.example.h` + `tools/test_gate_cmd.py` (không commit `config.h`).
 
