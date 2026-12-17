@@ -256,9 +256,6 @@ class GateFlow:
                 lcd = [plate or "", "Khong co phien"]
                 trace.notes.append("không có phiên đang gửi để đóng")
                 log.warning("Không tìm thấy phiên đang gửi cho biển %s", plate)
-        else:
-            log.warning("Không đọc được biển hợp lệ ở cổng ra; không mở barrier")
-
         if readable:
             self._open(direction="out", lcd=lcd, trace=trace)
         else:
