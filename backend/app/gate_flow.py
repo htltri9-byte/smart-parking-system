@@ -205,11 +205,10 @@ class GateFlow:
                 session_id = session.id
             lcd = [plate or "", f"Con trong: {free_before}"]
             log.info("Tạo phiên vào cho %s, còn %d ô trống", plate, free_before)
+            self._open(direction="in", lcd=lcd, trace=trace)
         else:
-            lcd = ["Khong ro bien", "Lien he bao ve"]
-            log.warning("Không đọc được biển hợp lệ ở cổng vào; mở barrier thủ công")
+            log.warning("Không đọc được biển hợp lệ ở cổng vào; không mở barrier")
 
-        self._open(direction="in", lcd=lcd, trace=trace)
         return session_id
 
     # ---- ra ----
@@ -258,10 +257,12 @@ class GateFlow:
                 trace.notes.append("không có phiên đang gửi để đóng")
                 log.warning("Không tìm thấy phiên đang gửi cho biển %s", plate)
         else:
-            lcd = ["Khong ro bien", "Lien he bao ve"]
-            log.warning("Không đọc được biển hợp lệ ở cổng ra; mở barrier thủ công")
+            log.warning("Không đọc được biển hợp lệ ở cổng ra; không mở barrier")
 
-        self._open(direction="out", lcd=lcd, trace=trace)
+        if readable:
+            self._open(direction="out", lcd=lcd, trace=trace)
+        else:
+            log.warning("Không đọc được biển hợp lệ ở cổng ra; không mở barrier")
         return session_id
 
     # ---- barrier ----
