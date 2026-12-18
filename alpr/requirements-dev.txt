@@ -1,3 +1,7 @@
 # Chỉ dùng khi chạy test (không COPY vào image production).
-pytest>=8
-onnx>=1.16
+# Ghim theo lần chạy test 17/12/2026 trong container alpr (Python 3.12):
+#   docker compose run --rm --no-deps -v "$(pwd -W)/alpr/tests:/tests:ro" alpr \
+#     sh -c "pip install pytest==9.2.0 onnx==1.23.2 && cd /app && python -m pytest /tests -q"
+# Lý do chạy trong container: rapidocr-onnxruntime==1.4.4 (requirements.txt) không cài được trên Python 3.14 của máy host.
+pytest==9.2.0
+onnx==1.23.2

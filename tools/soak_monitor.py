@@ -26,10 +26,12 @@ from pathlib import Path
 
 try:
     import paho.mqtt.client as mqtt
+
     import requests
 except ImportError:  # pragma: no cover - thông báo dễ hiểu thay vì traceback
     sys.exit("Thiếu gói 'paho-mqtt' hoặc 'requests'. Cài: pip install -r tools/requirements.txt")
 
+from mqtt_auth import apply_credentials
 DEVICES = ("gate_in", "gate_out", "slots")
 # Firmware gửi trạng thái ô đỗ mỗi 5 s -> quá 15 s là bất thường.
 SLOT_GAP_LIMIT_S = 15.0
@@ -298,6 +300,7 @@ def main(argv: list[str] | None = None) -> int:
     monitor = SoakMonitor(args)
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="soak-monitor")
+    apply_credentials(client)
     connected = threading.Event()
 
     def on_connect(c, userdata, flags, reason_code, properties=None) -> None:

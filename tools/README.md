@@ -23,6 +23,8 @@ Windows PowerShell: chạy `$env:PYTHONUTF8="1"` trước khi chạy các script
 | `preflight.py` | Kiểm tra trước buổi demo: container healthy, camera, 3 thiết bị online, DB, một chu trình cổng, detector ALPR |
 | `set_mqtt_host.py` | Dò IP WiFi của laptop và sửa `MQTT_HOST` trong `config.h` của board `gates` + `slots` |
 | `set_camera_host.py` | Dò IP điện thoại chạy IP Webcam (quét cổng 8080) và in lệnh chạy `capture-agent`; có thể ghi file chạy nhanh hoặc tự chạy |
+| `summarize_hw.py` | Tổng hợp số đo phần cứng trong `results/hw_measurements.csv` (n, min, p50, p95, max) |
+| `measure_resources.py` | Đo CPU/RAM từng container Docker, ghi nối vào `results/docker_resources.csv` |
 
 ## set_mqtt_host.py - sửa MQTT_HOST theo IP laptop
 
@@ -45,6 +47,45 @@ python tools/set_mqtt_host.py --only gates   # chỉ board gates
 - Chỉ nạp board khi file có thay đổi; cần đóng Serial Monitor trước (cổng COM bận).
 - Chỉ dùng thư viện chuẩn, không cần `pip install`.
 - Mã thoát: `1` khi không dò được IP hoặc thiếu `config.h`.
+
+## set_camera_host.py - dò IP điện thoại chạy IP Webcam
+
+```bash
+python tools/set_camera_host.py               # quét subnet, in lệnh chạy capture-agent
+python tools/set_camera_host.py --run         # tự chạy capture-agent sau khi dò
+python tools/set_camera_host.py --write-run   # ghi run_capture_agent.cmd
+```
+
+## measure_resources.py - đo CPU/RAM container Docker
+
+```bash
+python tools/measure_resources.py --label idle --samples 5 --interval 1
+# chạy bench ALPR ở cửa sổ khác, rồi đo tải:
+python tools/measure_resources.py --label alpr_load --samples 10 --interval 1
+```
+
+- Chỉ dùng thư viện chuẩn + lệnh `docker stats --no-stream` (cần Docker Desktop đang chạy).
+- Ghi nối vào `results/docker_resources.csv` (tạo mới nếu chưa có), cột
+  `label,timestamp,container,cpu_pct,mem_mib,mem_pct` (RAM đổi về MiB; container xếp theo tên).
+- In mỗi lần lấy mẫu: số container, tổng RAM (MiB), tổng CPU (%). Không tự sinh số liệu khác.
+
+## summarize_hw.py - tổng hợp số đo phần cứng
+
+Số đo tay (điện áp, khoảng cách HC-SR04, thời gian barrier qua video...) ghi vào
+`results/hw_measurements.csv` với các cột `metric, unit, trial, value, note` (file chỉ có dòng tiêu đề sẵn).
+Script chỉ đọc số đã ghi, không tự sinh số liệu:
+
+```bash
+python tools/summarize_hw.py
+# đổi file vào/ra khi cần
+python tools/summarize_hw.py --input results/hw_measurements.csv --output results/hw_summary.csv
+```
+
+Kết quả: bảng markdown `metric, đơn vị, n, min, p50, p95, max` in ra màn hình và ghi
+`results/hw_summary.csv`. Dòng có `value` trống hoặc không phải số bị bỏ qua (có đếm).
+
+Các script trong `tools/` cần tài khoản MQTT (broker đã bật xác thực): đặt `MQTT_USERNAME=tools`
+và `MQTT_PASSWORD=...` trong shell trước khi chạy.
 
 ## measure_latency.py - độ trễ cảm biến → barrier
 

@@ -333,7 +333,7 @@ py -3.12 -m platformio device monitor -d firmware/gates -b 115200
 # gửi cmd test
 python tools/test_gate_cmd.py --dir in --barrier close --lcd "Dong 1" "Dong 2"
 # xem MQTT
-docker compose exec -T mosquitto mosquitto_sub -h localhost -t 'parking/#' -v
+docker compose exec -T mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/#' -v
 # preflight
 python tools/preflight.py
 ```

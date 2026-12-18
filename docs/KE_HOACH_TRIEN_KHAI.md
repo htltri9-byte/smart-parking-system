@@ -4,7 +4,7 @@ Tài liệu này là danh sách việc cần làm từ **trạng thái hiện t�
 kiểm chứng và kết quả mong đợi cho từng bước. Mọi topic/schema/API vẫn theo
 [CONTRACT.md](CONTRACT.md); mục nào cần đổi hợp đồng đều được ghi rõ.
 
-Cập nhật lần cuối: 22/11/2026.
+Cập nhật lần cuối: 18/12/2026.
 
 ---
 
@@ -12,18 +12,18 @@ Cập nhật lần cuối: 22/11/2026.
 
 | Hạng mục | Trạng thái | Bằng chứng / ghi chú |
 |---|---|---|
-| Docker stack | ✅ đang chạy | `docker compose ps` → mosquitto, postgres (healthy), backend, alpr, portal đều `Up` |
+| Docker stack | ✅ đang chạy | `docker compose ps` → mosquitto, postgres, backend, alpr, forecast, portal đều `healthy` |
 | Backend lõi (giai đoạn 1) | ✅ | `backend/app/main.py`, `mqtt_client.py`, `models.py` |
 | Luồng cổng (giai đoạn 4) | ✅ code xong, barrier chỉ mở sau khi ALPR đọc được biển | `backend/app/gate_flow.py` |
-| Web Portal (giai đoạn 5) | ✅ | `portal/site/`, nginx proxy `/api/` + `/ws` |
-| ALPR (giai đoạn 3) | 🟡 chạy được, đã đặt `ROI=0.28,0.10,0.66,0.55`, p95 220 ms, merge 2 dòng đã sửa | `OCR_ENGINE=rapidocr`, `PLATE_DETECTOR=roi` |
+| Web Portal (giai đoạn 5) | ✅ | `portal/site/`, nginx proxy `/api/` + `/ws`; đã kiểm trên trình duyệt 18/12/2026 (WebSocket, ô đỗ, lịch sử, tìm biển số, thống kê, biểu đồ dự báo) |
+| ALPR (giai đoạn 3) | 🟡 chạy được; detector mặc định `roi`, đã đặt `ROI=0.28,0.10,0.66,0.55`, p95 220 ms, merge 2 dòng đã sửa; có thể bật `yolo_onnx` với model thật; chưa có ảnh biển thật của nhóm | `OCR_ENGINE=rapidocr`, `PLATE_DETECTOR=roi` |
 | Firmware `gate_in` | 🟡 build OK, `config.h` đã điền thật | WiFi `Note13 Pro`, `MQTT_HOST 10.33.81.67` |
 | Firmware `gate_out` | ✅ gộp trong board `gates`, đã điền WiFi/MQTT thật | `firmware/gates/include/config.h` |
 | Firmware `slots` | 🔴 build OK nhưng `config.h` còn placeholder | như trên |
 | capture-agent | 🟡 chạy được với camera điện thoại IP Webcam, flip hv | `CAMERA_SOURCE=http://10.248.13.245:8080/video` |
 | Dữ liệu CSDL | ✅ đã dọn dữ liệu test, giữ slots | sessions/plate_reads/gate_traces/events = 0 |
-| Giai đoạn 6 (dự báo) | ✅ API `/api/stats`, `/api/forecast` đã có | `backend/app/forecast.py` |
-| Giai đoạn 7 (đo đạc) | 🔴 chưa làm | chưa có CSV số liệu |
+| Giai đoạn 6 (dự báo) | 🟡 chạy được với dữ liệu mô phỏng | `forecast/` (cổng 8003, Random Forest), `GET /api/stats`, `GET /api/forecast`, biểu đồ portal; 9 test đạt; MAE 0,284 ô (mô phỏng) |
+| Giai đoạn 7 (đo đạc) | 🟡 có công cụ, chưa đo trên phần cứng thật | `tools/bench_alpr.py`, `tools/measure_latency.py`, `tools/measure_resources.py` |
 | IntelliSense VS Code | 🟡 đã cấu hình | `.vscode/c_cpp_properties.json` (chưa commit), `compile_commands.json` đã sinh cho các board firmware |
 
 **Chặn hiện tại:** chưa có adapter nguồn đủ dòng cho servo + 2 board → chưa cấp điện mô hình.
@@ -145,7 +145,7 @@ py -3.12 -m platformio device monitor   # baud 115200
 
 - [ ] Board `gates` và `slots` đều có IP (3 thiết bị: `gate_in`, `gate_out`, `slots`)
 - [ ] Cả 3 thiết bị báo online (2 board)
-- [ ] `docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/device/#' -v` thấy 3 dòng `online`
+- [ ] `docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/device/#' -v` thấy 3 dòng `online`
 
 ---
 
@@ -153,9 +153,9 @@ py -3.12 -m platformio device monitor   # baud 115200
 
 ### C1. Servo / barrier
 ```bash
-docker compose exec mosquitto mosquitto_pub -h localhost -t 'parking/gate/in/cmd' \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/in/cmd' \
   -m '{"barrier":"open","lcd":["29B-12345","Con trong: 3"]}'
-docker compose exec mosquitto mosquitto_pub -h localhost -t 'parking/gate/in/cmd' \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/in/cmd' \
   -m '{"barrier":"close"}'
 ```
 - [ ] Servo quay đúng chiều, barrier mở hết (không kêu rè rè ở góc giới hạn)
@@ -215,7 +215,7 @@ ROI là tỉ lệ 0–1 theo `(x1,y1,x2,y2)`, ví dụ `0.10,0.55,0.90,0.95`.
 
 ### D3. Test luồng với bản tin giả (không cần xe)
 ```bash
-docker compose exec mosquitto mosquitto_pub -h localhost \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" \
   -t 'parking/gate/in/event' -m '{"type":"vehicle_detected","distance_cm":30}'
 docker compose logs -f backend
 ```
@@ -233,14 +233,14 @@ Tạo phiên vào cho 29B-12345, còn 4 ô trống
 
 Gửi `passed` để đóng ngay thay vì chờ:
 ```bash
-docker compose exec mosquitto mosquitto_pub -h localhost \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" \
   -t 'parking/gate/in/passed' -m '{"type":"vehicle_passed"}'
 ```
 - [ ] Log `Cổng in: xe đã qua, đóng barrier`, servo đóng ngay
 
 ### D4. Test luồng cổng ra
 ```bash
-docker compose exec mosquitto mosquitto_pub -h localhost \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" \
   -t 'parking/gate/out/event' -m '{"type":"vehicle_detected","distance_cm":30}'
 ```
 - [ ] Log `Đóng phiên <id> của <biển>`, LCD `Tam biet`
@@ -306,29 +306,30 @@ python tools/bench_alpr.py --dir data/samples --csv ket-qua-alpr.csv
 ### Giai đoạn 7 — Đo độ trễ cảm biến → barrier
 Cách đo: đặt điện thoại quay màn hình 60 fps hoặc dùng timestamp MQTT.
 ```bash
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/gate/in/#' -F '%I %t %p' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/in/#' -F '%I %t %p' -v
 ```
 Lấy `ts` của `event` và thời điểm barrier bắt đầu quay (từ video) → hiệu là độ trễ.
 - [ ] Đo ≥ 10 lần, ghi min/median/max
 - [ ] Xuất CSV: `docs/so-lieu-do-dac.csv` (cột: lần, loại, ms, ghi chú)
 - [ ] Đưa bảng vào báo cáo
 
-### Giai đoạn 6 — Dự báo mật độ (cần đổi CONTRACT trước)
-- [ ] **Bước 0 (bắt buộc):** thêm `GET /api/stats`, `GET /api/forecast` vào `docs/CONTRACT.md`, báo cả nhóm
-- [ ] `forecast/` sinh dữ liệu mô phỏng theo giờ (dựa trên `events`/`sessions` thật nếu có)
-- [ ] Huấn luyện Random Forest, lưu model + metrics
-- [ ] Backend expose 2 endpoint trên (đúng schema đã chốt)
-- [ ] Portal hiện biểu đồ dự báo
-- [ ] Test: gọi endpoint trả đúng số giờ tới, không lỗi khi CSDL rỗng
+### Giai đoạn 6 — Dự báo mật độ ✅ (18/12/2026, dùng dữ liệu mô phỏng)
+- [x] **Bước 0 (bắt buộc):** thêm `GET /api/stats`, `GET /api/forecast` vào `docs/CONTRACT.md`, báo cả nhóm
+- [x] `forecast/` sinh dữ liệu mô phỏng theo giờ (dựa trên `events`/`sessions` thật nếu có)
+- [x] Huấn luyện Random Forest, lưu model + metrics (`results/forecast_metrics.csv`: MAE 0,284 ô / RMSE 0,36 ô)
+- [x] Backend expose 2 endpoint trên (đúng schema đã chốt)
+- [x] Portal hiện biểu đồ dự báo (đã kiểm trên trình duyệt, kể cả khi tắt forecast → "Chưa có dự báo.")
+- [x] Test: gọi endpoint trả đúng số giờ tới, không lỗi khi CSDL rỗng (9 test `forecast`, `hours=0/25` → 422, forecast tắt → 503)
+- [x] Chạy end-to-end nhánh dữ liệu thật bằng 229 phiên **giả** tạo tạm trong PostgreSQL (18/12/2026): restart forecast → `data_source = "database"`, portal hiện `1h` / `4 lượt vào hôm nay`; đã xoá sạch phiên giả → về `simulated`. Còn thiếu: chạy với ≥ 200 phiên thật của bãi xe
 
-### Giai đoạn 8 — Hoàn thiện
-- [ ] `restart: unless-stopped` đã có cho mọi service (đã có)
-- [ ] Healthcheck cho backend/ALPR (postgres đã có)
-- [ ] Bật xác thực Mosquitto trước khi demo thật (hiện cho anonymous)
-- [ ] Cập nhật bảng "Lộ trình" trong `README.md`: giai đoạn 3/4/5 đã xong
-- [ ] Sửa câu lỗi thời trong `firmware/gate_in/README.md` ("giai đoạn 4 chưa làm" — đã làm rồi)
-- [ ] Ảnh chụp mô hình thật vào `docs/images/`, chèn vào README
-- [ ] Kịch bản demo 3 phút: vào → ô đỗ → ra → portal
+### Giai đoạn 8 — Hoàn thiện 🟡
+- [x] `restart: unless-stopped` đã có cho mọi service
+- [x] Healthcheck cho backend/ALPR/forecast (postgres đã có)
+- [x] Bật xác thực Mosquitto trước khi demo thật
+- [x] Cập nhật bảng "Lộ trình" trong `README.md`
+- [x] Sửa câu lỗi thời trong `firmware/gate_in/README.md` ("giai đoạn 4 chưa làm" — đã làm rồi)
+- [ ] Ảnh chụp mô hình thật vào `docs/images/`, chèn vào README (chưa có ảnh thật)
+- [x] Kịch bản demo 3 phút: vào → ô đỗ → ra → portal (`docs/DEMO_SCRIPT.md`); chưa diễn tập với thiết bị thật
 - [ ] Commit `.vscode/c_cpp_properties.json` + `.gitignore` (hoặc bỏ hẳn `.vscode/` khỏi repo — cần quyết định)
 
 ---

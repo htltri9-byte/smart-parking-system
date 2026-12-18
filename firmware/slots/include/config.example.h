@@ -14,6 +14,9 @@
 #define MQTT_PREFIX "parking"
 // Theo docs/CONTRACT.md: gate_in | gate_out | slots
 #define DEVICE_ID "slots"
+// Tài khoản MQTT của board (broker đã bật xác thực; tạo bằng mosquitto_passwd user slots)
+#define MQTT_USER "slots"
+#define MQTT_PASS "YOUR_MQTT_PASSWORD"
 
 // ---- 4 cảm biến siêu âm HC-SR04 ----
 #define SLOT_COUNT 4
@@ -33,6 +36,8 @@
 #define FREE_CM 30.0f     // >= ngưỡng này: trống
 // Thời gian lấy mẫu mỗi cảm biến (ms). 4 cảm biến đọc lần lượt (round-robin).
 #define SAMPLE_MS 200UL
+// Chu kỳ gửi lại trạng thái các ô đã đọc được (ms), để soak_monitor/demo thấy board còn sống.
+#define SLOT_HEARTBEAT_MS 5000UL
 
 // ---- NTP (để có ts đúng theo hợp đồng) ----
 #define NTP_SERVER_1 "pool.ntp.org"

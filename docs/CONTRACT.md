@@ -84,19 +84,34 @@ Ghi chú về `gate_traces`:
   `id,gate,session_id,t_event_recv,t_capture_done,t_alpr_done,t_cmd_published,t_ack_recv,ok,note,alpr_service_ms,capture_ms,alpr_ms,decide_ms,barrier_ms,total_ms`
   (`ok` ghi `1`/`0`; chặng thiếu mốc để trống)
 
-### Thống kê & dự báo (giai đoạn 6)
-- `GET /api/stats` trả
+- `GET /api/stats` (giai đoạn 6) trả thống kê hôm nay (ngày theo giờ UTC của máy chủ):
   ```json
-  {"total_sessions":120,"inside":5,"exited":115,"total_events":4737,
-   "slots":{"total":4,"occupied":1},"avg_stay_minutes":42.5,"entries_last_24h":12}
+  {"date":"2026-12-17","entries_today":3,"exits_today":2,"inside":1,"slots_total":4,
+   "slots_occupied":1,"occupancy_pct":25.0,"peak_hour":8,"peak_hour_entries":3,
+   "data_source":"database"}
   ```
-- `GET /api/forecast?hours=6` trả
+  - `entries_today`: số phiên có `entry_time` trong ngày; `exits_today`: số phiên có `exit_time` trong ngày;
+    `inside`: số phiên đang `status="inside"` (mọi ngày).
+  - `occupancy_pct` = `slots_occupied / slots_total * 100`, làm tròn 1 chữ số; `slots_total` = 0 thì `occupancy_pct` = `0.0`.
+  - `peak_hour`: giờ (0–23) có nhiều `entry_time` trong ngày nhất; `null` khi chưa có phiên vào hôm nay.
+  - CSDL rỗng vẫn trả HTTP 200 với các số 0 và `peak_hour: null`.
+- `GET /api/forecast?hours=6` (giai đoạn 6): backend gọi service forecast rồi trả nguyên JSON:
   ```json
-  {"generated_at":"...","hours":6,"method":"moving_average_hourly",
-   "current_occupied":5,"slot_total":4,
-   "predictions":[{"hour":"...","predicted_entries":3.2,"predicted_occupied":6}]}
+  {"generated_at":"2026-12-17T13:00:00+00:00","hours":6,"slots_total":4,"data_source":"simulated",
+   "items":[{"time":"2026-12-17T14:00:00+00:00","hour":14,"weekday":3,
+             "predicted_occupied":2.8,"predicted_free":1.2,"occupancy_pct":70.0}]}
   ```
-  `hours` từ 1 đến 24, mặc định 6. Khi CSDL rỗng vẫn trả 200 với số 0.
+  - `hours` từ 1 đến 24 (mặc định 6); ngoài khoảng → HTTP 422.
+  - `weekday`: 0 = thứ hai … 6 = chủ nhật. `predicted_occupied` + `predicted_free` = `slots_total`;
+    `predicted_free` không âm. `items` bắt đầu từ giờ tròn kế tiếp, mỗi giờ một phần tử.
+  - `data_source`: `simulated` (dữ liệu mô phỏng) hoặc `database` (đủ phiên thật trong CSDL).
+  - Service forecast lỗi/không tải được model → HTTP **503** `{"status":"error","detail":"..."}`.
+
+### Forecast (cổng 8003), giai đoạn 6
+- Chỉ `backend` gọi (mạng `net_ai`); forecast đọc bảng `sessions` trong `net_data` khi huấn luyện bằng dữ liệu thật.
+- `GET /health` trả `{"status":"ok","ready":true,"model_loaded":true,"data_source":"simulated"}`;
+  trong lúc khởi động (chưa nạp model) trả HTTP **503** `{"status":"error","ready":false,...}`.
+- `GET /forecast?hours=6` trả JSON như mô tả ở `GET /api/forecast` phía backend (cùng schema).
 
 ### ALPR (cổng 8001), giai đoạn 3
 - `GET /health` trả `{"status":"ok","ready":true,"detector":"roi","yolo_loaded":false}`

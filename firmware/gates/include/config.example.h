@@ -18,6 +18,9 @@
 // Theo docs/CONTRACT.md - board này publish trạng thái cho CẢ 2 thiết bị:
 #define DEVICE_ID_IN "gate_in"
 #define DEVICE_ID_OUT "gate_out"
+// Tài khoản MQTT của board (broker đã bật xác thực; tạo bằng mosquitto_passwd user gates)
+#define MQTT_USER "gates"
+#define MQTT_PASS "YOUR_MQTT_PASSWORD"
 
 // ---- Cảm biến ----
 // 0 = tắt quét cảm biến (khi chưa nối HC-SR04, tránh chân trôi gây event giả)

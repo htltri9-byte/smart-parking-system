@@ -6,7 +6,9 @@
  *   gửi   parking/device/slots/status  "online" (retained, last will = "offline")
  *
  * 4 cảm biến HC-SR04 được đọc lần lượt (round-robin) để tránh nhiễu chéo.
- * Chỉ publish khi trạng thái ô thay đổi (và publish trạng thái ban đầu sau khi kết nối).
+ * Publish khi trạng thái ô thay đổi, khi ô đọc được lần đầu, và gửi lại trạng thái
+ * các ô đã đọc được mỗi SLOT_HEARTBEAT_MS (mặc định 5 s) để theo dõi board còn sống.
+ * Ô chưa đọc được lần nào thì không gửi.
  *
  * Chạy:  pio run -t upload && pio device monitor
  * Test:  docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/slot/#' -v
@@ -17,6 +19,11 @@
 #include <time.h>
 
 #include "config.h"
+
+// Chu kỳ gửi lại trạng thái (ms). Có thể đặt trong config.h; mặc định 5 s.
+#ifndef SLOT_HEARTBEAT_MS
+#define SLOT_HEARTBEAT_MS 5000UL
+#endif
 
 // ---- chân cảm biến (thứ tự = số ô 1..4) ----
 const int PIN_TRIG[SLOT_COUNT] = {PIN_TRIG_1, PIN_TRIG_2, PIN_TRIG_3, PIN_TRIG_4};
@@ -30,10 +37,11 @@ PubSubClient mqtt(net);
 struct SlotState {
   bool occupied;
   float distanceCm;
+  bool valid; // đã đọc được khoảng cách hợp lệ ít nhất một lần
 };
 
 SlotState slots[SLOT_COUNT] = {
-    {false, 0.0f}, {false, 0.0f}, {false, 0.0f}, {false, 0.0f}};
+    {false, 0.0f, false}, {false, 0.0f, false}, {false, 0.0f, false}, {false, 0.0f, false}};
 
 String topicStatus;
 String activeSsid; // SSID thực sự được chọn sau khi quét mạng
@@ -41,6 +49,7 @@ String activeSsid; // SSID thực sự được chọn sau khi quét mạng
 bool ntpSynced = false;
 int nextSlot = 0; // round-robin
 unsigned long lastSampleMs = 0;
+unsigned long lastHeartbeatMs = 0;
 unsigned long lastNetAttemptMs = 0;
 unsigned long lastScanMs = 0;
 unsigned long lastNtpCheckMs = 0;
@@ -109,10 +118,11 @@ void publishSlot(int index) {
 
 void publishAllSlots() {
   for (int i = 0; i < SLOT_COUNT; ++i) {
-    publishSlot(i);
+    if (slots[i].valid) {
+      publishSlot(i);
+    }
   }
 }
-
 void setupMqtt() {
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setKeepAlive(30);
@@ -124,10 +134,9 @@ void connectMqtt() {
   }
   Serial.printf("[mqtt] kết nối %s:%d ...\n", MQTT_HOST, MQTT_PORT);
   // Last will: broker tự phát "offline" retained khi board mất kết nối đột ngột.
-  if (mqtt.connect(DEVICE_ID, topicStatus.c_str(), 0, true, "offline")) {
+  if (mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASS, topicStatus.c_str(), 0, true, "offline")) {
     mqtt.publish(topicStatus.c_str(), "online", true);
-    Serial.println("[mqtt] đã kết nối, publish trạng thái " + String(SLOT_COUNT) +
-                   " ô");
+    Serial.println("[mqtt] đã kết nối, publish trạng thái các ô đã đọc được");
     publishAllSlots(); // gửi trạng thái ban đầu để backend có dữ liệu
   } else {
     Serial.printf("[mqtt] lỗi rc=%d, thử lại sau 5s\n", mqtt.state());
@@ -165,6 +174,8 @@ void pollSlot(int index) {
     return; // lỗi phản hồi, giữ nguyên trạng thái
   }
 
+  bool firstRead = !slots[index].valid;
+  slots[index].valid = true;
   slots[index].distanceCm = distance;
 
   bool newOccupied = slots[index].occupied;
@@ -174,7 +185,7 @@ void pollSlot(int index) {
     newOccupied = false;
   }
 
-  if (newOccupied != slots[index].occupied) {
+  if (firstRead || newOccupied != slots[index].occupied) {
     slots[index].occupied = newOccupied;
     publishSlot(index);
   }
@@ -254,6 +265,13 @@ void loop() {
   maintainNetwork(now);
   if (mqtt.connected()) {
     mqtt.loop();
+  }
+
+  if (now - lastHeartbeatMs >= SLOT_HEARTBEAT_MS) {
+    lastHeartbeatMs = now;
+    if (mqtt.connected()) {
+      publishAllSlots(); // gửi lại trạng thái các ô đã đọc được
+    }
   }
 
   if (now - lastSampleMs >= SAMPLE_MS) {

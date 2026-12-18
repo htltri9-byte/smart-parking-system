@@ -268,7 +268,7 @@ void connectMqtt() {
   }
   Serial.printf("[mqtt] kết nối %s:%d ...\n", MQTT_HOST, MQTT_PORT);
   // Last will chỉ gắn được cho MỘT topic: dùng trạng thái cổng vào.
-  if (mqtt.connect(DEVICE_ID, topicStatusIn.c_str(), 0, true, "offline")) {
+  if (mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASS, topicStatusIn.c_str(), 0, true, "offline")) {
     mqtt.publish(topicStatusIn.c_str(), "online", true);
     mqtt.publish(topicStatusOut.c_str(), "online", true);
     for (Gate *g : allGates) {

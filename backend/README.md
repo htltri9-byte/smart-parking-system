@@ -36,15 +36,22 @@ python capture-agent/app.py           # chạy trên host, cổng 8002
 Giả lập xe vào (khi chưa có ESP32):
 
 ```bash
-docker compose exec mosquitto mosquitto_pub -h localhost \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" \
   -t 'parking/gate/in/event' -m '{"type":"vehicle_detected","distance_cm":30}'
 curl http://localhost:8000/api/sessions      # có phiên status=inside nếu đọc được biển
+```
+
+Thống kê hôm nay và dự báo (giai đoạn 6, backend gọi service `forecast` ở cổng 8003):
+
+```bash
+curl http://localhost:8000/api/stats
+curl "http://localhost:8000/api/forecast?hours=6"
 ```
 
 Sau khi test, xem barrier mở/đóng trên cổng MQTT:
 
 ```bash
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/gate/#' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/#' -v
 ```
 
 Lưu ý: capture-agent phải truy cập được từ container qua `host.docker.internal`; nếu timeout, mở firewall cổng 8002 (xem `capture-agent/README.md`).

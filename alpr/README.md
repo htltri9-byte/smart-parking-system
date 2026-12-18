@@ -84,8 +84,11 @@ curl -s http://localhost:8001/health
 
 ```bash
 # test tự động (cần requirements-dev.txt: pytest + onnx)
-pip install -r requirements.txt -r requirements-dev.txt
-python -m pytest tests -q
+# Trên máy host Python 3.14 không cài được rapidocr-onnxruntime==1.4.4 -> chạy trong container alpr:
+docker compose run --rm --no-deps -v "$(pwd -W)/alpr/tests:/tests:ro" alpr \
+  sh -c "pip install pytest==9.2.0 onnx==1.23.2 && cd /app && python -m pytest /tests -q"
+# Kết quả 17/12/2026: 55 passed. Cách chạy trên Python 3.12 có sẵn các gói:
+#   pip install -r requirements.txt -r requirements-dev.txt && python -m pytest tests -q
 
 # ảnh biển rõ nét -> phải ra đúng số
 curl -F image=@bien-so.jpg http://localhost:8001/recognize
@@ -100,6 +103,11 @@ curl -s -F image=@bien-so.jpg http://localhost:8001/recognize | python -c "impor
 Mục tiêu < 500 ms/ảnh trên CPU (đo bằng trường `ms`). Số đo thực tế trên laptop i5/Ryzen 4 nhân
 (Docker Desktop, `OCR_USE_CLS=0`, `OCR_THREADS=4`): ảnh 1280×720 có biển ≈ **320 ms**, ảnh biển
 phóng to 900×300 (biển chiếm gần hết khung) ≈ **550 ms** — trường hợp nặng nhất vẫn xấp xỉ ngưỡng.
+
+Với `PLATE_DETECTOR=yolo_onnx` + trọng số thật (`models/yolov8n_edge.onnx`), bench 15 ảnh mẫu ngày
+17/12/2026: đúng 15/15, `detector_used=yolo` 15/15, nhưng p50 **1010–1025 ms**, p95 **1790–1937 ms**,
+0/15 ảnh dưới 500 ms (máy chạy chậm hơn máy đã ghi bảng cũ 556/938 ms). Xem `results/alpr_summary.csv`.
+Tài nguyên container khi chạy bench: xem `results/docker_resources.csv` và `tools/measure_resources.py`.
 
 ## Ghi chú
 
