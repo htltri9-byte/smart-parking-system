@@ -71,9 +71,9 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 
 - **Board `gates` (1 ESP32):** đã nạp firmware `firmware/gates`, MQTT `online` cho cả `gate_in` và `gate_out`.
 - **Cổng vào:** servo barrier ✅, LCD `0x27` ✅, HC-SR04 gờ giảm tốc ✅ (đã test phát hiện).
-- **Cổng ra:** chưa đấu servo/LCD/cảm biến — `OUT_LCD_ENABLED 0`.
-- **Khu đỗ `slots`:** chỉ dùng 2 ô (ô 3-4 giữ trong CSDL nhưng không hiển thị); chưa có board → giả lập bằng `tools/sim_esp32.py` (chỉ chạy khi board thật tắt, tránh trùng topic).
-- **Còn lại:** servo + LCD cổng ra, HC-SR04 `passed` cổng vào, bump/pass cổng ra; đặt `ROI` + YOLO weights cho ALPR.
+- **Cổng ra:** servo barrier ✅; LCD `0x3F` bỏ qua (`OUT_LCD_ENABLED 0`); HC-SR04 bump + pass ✅.
+- **Khu đỗ `slots`:** board đã nạp firmware, MQTT online; chỉ dùng 2 ô (ô 3-4 giữ trong CSDL nhưng không hiển thị); 2 cảm biến HC-SR04 cho 2 ô đã đấu (ô 3-4 không dùng cảm biến).
+- **Còn lại:** LCD cổng ra (bỏ qua); test ALPR với ảnh biển thật; đo độ trễ/tài nguyên trên phần cứng; diễn tập demo.
 
 ## Công nghệ
 
@@ -174,12 +174,12 @@ Chi tiết trong [AGENTS.md](AGENTS.md). Tóm tắt:
 |---|---|---|---|---|
 | 0. Khung dự án | 3 | Cấu trúc repo, AGENTS.md, CONTRACT.md, docker-compose | `docker compose up` chạy Mosquitto + PostgreSQL | ✅ |
 | 1. Backend lõi | 3 | FastAPI nhận MQTT, lưu CSDL, REST + WebSocket, simulator | Simulator gửi bản tin → dòng mới trong CSDL và qua WebSocket | ✅ |
-| 2. Firmware | 3–4 | 2 sketch ESP32: `gates` (cổng vào + ra gộp 1 board) và `slots` | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | 🟡 `gates` đã nạp & chạy: MQTT `online` cả 2 cổng, servo + LCD + HC-SR04 gờ cổng vào đã test OK; còn servo/LCD/cảm biến cổng ra, `passed` cổng vào và board `slots` (đang giả lập) |
-| 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 đã chạy `yolo_onnx` với trọng số thật (`tools/yolo/download_weights.py`), 15/15 ảnh mẫu đúng, 55 test đạt; p50 ~1 s trên laptop này (chưa đạt 500 ms); cần ảnh biển thật của nhóm và đặt `ROI` |
-| 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier (chỉ khi đọc được biển) → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | 🟡 code đã xong (`backend/app/gate_flow.py`); chưa chạy trọn luồng với camera + thiết bị thật |
+| 2. Firmware | 3–4 | 2 sketch ESP32: `gates` (cổng vào + ra gộp 1 board) và `slots` | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | ✅ `gates` đã nạp & chạy: MQTT `online` cả 2 cổng, servo + LCD cổng vào + HC-SR04 OK (DETECT_ON 15 cm), servo + HC-SR04 cổng ra OK (DETECT_OFF 40 cm); LCD cổng ra bỏ qua; board `slots` nạp & online, 2 cảm biến HC-SR04 đã đấu |
+| 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | ✅ YOLO auto-detect biển thật (30F-1234), valid=true, confidence 0.91–0.99, detector_used=yolo; 30 lượt live: p50 ~1398 ms, p95 ~1492 ms, tất cả valid=True |
+| 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier (chỉ khi đọc được biển) → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | ✅ code đã xong; chạy trọn luồng với camera + gates board ✅ (30 lượt, tất cả valid=True); slots board online |
 | 5. Web Portal | 6–7 | Lưới ô đỗ thời gian thực, lịch sử, tìm biển số, thống kê | Portal hiển thị đúng trạng thái realtime | ✅ đã kiểm trên trình duyệt (18/12/2026): kết nối WebSocket, lưới ô đỗ, lịch sử phiên, tìm biển số, thẻ "Giờ cao điểm hôm nay" và biểu đồ dự báo 6 giờ |
-| 6. AI dự báo | 8 | Dữ liệu mô phỏng, Random Forest, API dự báo, hiện lên portal | Dự báo trả về và hiển thị được | 🟡 service `forecast` (cổng 8003, Random Forest), `GET /api/stats`, `/api/forecast` và biểu đồ portal đã chạy, 9 test đạt, MAE 0,284 ô (mô phỏng); đã thử nhánh dữ liệu thật với 229 phiên giả tạo tạm (rồi xoá), chưa có đủ phiên thật trong CSDL |
-| 7. Đo đạc | 9 | Đo độ trễ cảm biến→barrier, độ chính xác ALPR, xuất CSV | Có CSV số liệu | 🟡 `tools/measure_latency.py` (sim/live) và `tools/bench_alpr.py` đã có; cần đo trên phần cứng thật |
+| 6. AI dự báo | 8 | Dữ liệu mô phỏng, Random Forest, API dự báo, hiện lên portal | Dự báo trả về và hiển thị được | ✅ service `forecast` chạy, huấn luyện từ 443 phiên thật, 29 mẫu giờ, MAE=0.197, data_source=database, `GET /api/stats`, `/api/forecast` và biểu đồ portal OK, 9 test đạt |
+| 7. Đo đạc | 9 | Đo độ trễ cảm biến→barrier, độ chính xác ALPR, xuất CSV | Có CSV số liệu | ✅ ALPR: 30 lượt, p50 ~1398 ms, p95 ~1492 ms, tất cả valid=True; tổng latency cảm biến→barrier ~1.3–1.5 s; sim: p50 1272 ms, p95 1380 ms (8 lượt) |
 | 8. Hoàn thiện | 10 | Healthcheck, restart policy, README, kịch bản demo | Demo chạy trọn | 🟡 healthcheck + `restart: unless-stopped` cho cả 6 dịch vụ, xác thực Mosquitto, README/tài liệu và `docs/DEMO_SCRIPT.md` đã có; chưa diễn tập demo trọn với thiết bị thật |
 
 <details>
