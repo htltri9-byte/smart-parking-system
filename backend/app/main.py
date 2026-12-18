@@ -1,10 +1,16 @@
 import asyncio
+import json
 import logging
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import Counter
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from .config import settings
 from .db import SessionLocal, init_db
@@ -114,6 +120,61 @@ def download_traces(limit: int = Query(100, ge=1, le=1000)):
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="gate_traces.csv"'},
     )
+
+
+@app.get("/api/stats")
+def get_stats():
+    """Thống kê hôm nay (ngày UTC của máy chủ) - giai đoạn 6, theo docs/CONTRACT.md."""
+    now = datetime.now(timezone.utc)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = start + timedelta(days=1)
+    with SessionLocal() as db:
+        entries = db.scalars(
+            select(ParkingSession.entry_time).where(
+                ParkingSession.entry_time >= start, ParkingSession.entry_time < end
+            )
+        ).all()
+        exits = db.scalar(
+            select(func.count()).select_from(ParkingSession).where(
+                ParkingSession.exit_time >= start, ParkingSession.exit_time < end
+            )
+        ) or 0
+        inside = db.scalar(
+            select(func.count()).select_from(ParkingSession).where(ParkingSession.status == "inside")
+        ) or 0
+        slots = db.scalars(select(Slot).order_by(Slot.id)).all()
+
+    slots_total = len(slots)
+    slots_occupied = sum(1 for slot in slots if slot.occupied)
+    hours = Counter(ts.astimezone(timezone.utc).hour for ts in entries)
+    peak_hour = None
+    peak_entries = 0
+    if hours:
+        peak_hour, peak_entries = sorted(hours.items(), key=lambda kv: (-kv[1], kv[0]))[0]
+    return {
+        "date": start.date().isoformat(),
+        "entries_today": len(entries),
+        "exits_today": int(exits),
+        "inside": int(inside),
+        "slots_total": slots_total,
+        "slots_occupied": slots_occupied,
+        "occupancy_pct": round(slots_occupied / slots_total * 100, 1) if slots_total else 0.0,
+        "peak_hour": peak_hour,
+        "peak_hour_entries": peak_entries,
+        "data_source": "database",
+    }
+
+
+@app.get("/api/forecast")
+def get_forecast(hours: int = Query(6, ge=1, le=24)):
+    """Gọi service forecast; trả nguyên JSON; 503 khi service lỗi (docs/CONTRACT.md)."""
+    url = f"{settings.forecast_url}?{urllib.parse.urlencode({'hours': hours})}"
+    try:
+        with urllib.request.urlopen(url, timeout=settings.http_timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        log.warning("Gọi service forecast lỗi: %s", exc)
+        raise HTTPException(status_code=503, detail="Service forecast không sẵn sàng") from exc
 
 
 @app.websocket("/ws")

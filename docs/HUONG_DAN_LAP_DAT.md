@@ -353,14 +353,43 @@ py -3.12 -m platformio run -t compiledb
 
 **Nếu log không có `[mqtt] đã kết nối`** → lỗi mạng, xem mục 11.
 
+### 7.5 Tài khoản MQTT và file passwd (broker đã bật xác thực)
+
+`mosquitto/config/mosquitto.conf` đặt `allow_anonymous false`, `password_file` và `acl_file`.
+Mỗi thành phần có một tài khoản riêng: `backend`, `gates`, `slots`, `tools`, `health` (quyền xem `mosquitto/config/acl`).
+File `mosquitto/config/passwd` **không commit** (đã có trong `.gitignore`) — mỗi máy tự tạo một lần, ở thư mục gốc repo:
+
+```bash
+# lệnh hỏi mật khẩu; -c chỉ dùng cho tài khoản đầu tiên (có -c sẽ ghi đè file)
+docker run --rm -it -v "$PWD/mosquitto/config:/mosquitto/config" eclipse-mosquitto:2.0 \
+  mosquitto_passwd -c /mosquitto/config/passwd backend
+# lặp lại cho gates, slots, tools, health nhưng BỎ -c
+docker run --rm -it -v "$PWD/mosquitto/config:/mosquitto/config" eclipse-mosquitto:2.0 \
+  mosquitto_passwd /mosquitto/config/passwd gates
+```
+
+File `passwd` phải đọc được bằng user uid 1883 (Mosquitto chạy dưới user đó):
+
+- Linux: `sudo chown 1883:1883 mosquitto/config/passwd && chmod 600 mosquitto/config/passwd`.
+- Windows (Docker Desktop): file tạo bằng root sẽ là `0600 root:root` và Mosquitto báo `Unable to open pwfile`.
+  Tạo lại bằng lệnh trên nhưng thêm `-u 1883:1883` sau `docker run --rm -it` (file sẽ thuộc 1883 và Mosquitto đọc được).
+
+Sau đó điền mật khẩu đã chọn:
+
+- `.env`: `MQTT_USERNAME=backend`, `MQTT_PASSWORD=...` (backend) và `MQTT_HEALTH_PASSWORD=...` (healthcheck).
+- `config.h` của board: `MQTT_USER` / `MQTT_PASS` (`gates` cho board gates, `slots` cho board khu đỗ).
+- Script trong `tools/`: đặt `MQTT_USERNAME=tools` và `MQTT_PASSWORD=...` trong shell trước khi chạy.
+
+> Giới hạn: mật khẩu MQTT vẫn đi dạng rõ trên cổng 1883 (chưa có TLS) và API cổng 8000 chưa có đăng nhập.
+
 ---
 
 ## 8. Kiểm tra kết nối (chưa cần backend đúng)
 
-Mở một terminal, theo dõi toàn bộ topic:
+Mở một terminal, theo dõi toàn bộ topic (`MQTT_PASSWORD` là mật khẩu tài khoản `tools`):
 
 ```bash
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/#' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/#' -v
 ```
 
 Cắm điện 2 board (3 thiết bị), kỳ vọng thấy **3 dòng** retained:
@@ -375,11 +404,11 @@ Thử từng cơ cấu (chưa cần xe):
 
 ```bash
 # mở barrier cổng vào + hiện LCD
-docker compose exec mosquitto mosquitto_pub -h localhost -t 'parking/gate/in/cmd' \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/in/cmd' \
   -m '{"barrier":"open","lcd":["29B-12345","Con trong: 3"]}'
 
 # đóng barrier
-docker compose exec mosquitto mosquitto_pub -h localhost -t 'parking/gate/in/cmd' \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/in/cmd' \
   -m '{"barrier":"close"}'
 ```
 

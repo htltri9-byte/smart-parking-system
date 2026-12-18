@@ -31,10 +31,12 @@ from pathlib import Path
 
 try:
     import paho.mqtt.client as mqtt
+
     import requests
 except ImportError:  # pragma: no cover - thông báo dễ hiểu thay vì traceback
     sys.exit("Thiếu gói 'paho-mqtt' hoặc 'requests'. Cài: pip install -r tools/requirements.txt")
 
+from mqtt_auth import apply_credentials
 SERVICES = ("mosquitto", "postgres", "backend", "alpr", "portal")
 DEVICES = ("gate_in", "gate_out", "slots")
 STATE_TEMPLATE = "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}"
@@ -202,6 +204,7 @@ def check_devices(args: argparse.Namespace) -> Check:
     statuses: dict[str, str] = {}
     connected = threading.Event()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="preflight-devices")
+    apply_credentials(client)
 
     def on_connect(c, userdata, flags, reason_code, properties=None) -> None:
         if reason_code == 0:
@@ -285,6 +288,7 @@ def check_cycle(args: argparse.Namespace) -> Check:
     events: queue.Queue[tuple[str, float]] = queue.Queue()
     connected = threading.Event()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="preflight-cycle")
+    apply_credentials(client)
 
     def on_connect(c, userdata, flags, reason_code, properties=None) -> None:
         if reason_code == 0:

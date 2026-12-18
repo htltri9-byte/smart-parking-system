@@ -10,6 +10,8 @@ import json
 
 import paho.mqtt.client as mqtt
 
+from mqtt_auth import apply_credentials
+
 HOST = "localhost"
 PORT = 1883
 
@@ -27,6 +29,7 @@ def main():
     body = json.dumps(payload, ensure_ascii=False)
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    apply_credentials(client)
     client.connect(HOST, PORT, keepalive=10)
     client.loop_start()  # cần chạy loop nền để nhận PUBACK của qos=1
     info = client.publish(topic, body, qos=1)

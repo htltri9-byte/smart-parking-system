@@ -28,9 +28,11 @@ from pathlib import Path
 
 try:
     import paho.mqtt.client as mqtt
+
 except ImportError:  # pragma: no cover - thông báo dễ hiểu thay vì traceback
     sys.exit("Thiếu gói 'paho-mqtt'. Cài: pip install -r tools/requirements.txt")
 
+from mqtt_auth import apply_credentials
 DEFAULT_SERVICES = "mosquitto,postgres,backend,alpr,portal"
 # Lấy health nếu container có healthcheck, không thì lấy trạng thái thường.
 STATE_TEMPLATE = "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}"
@@ -129,6 +131,7 @@ def check_gate(args: argparse.Namespace) -> tuple[bool, float | None, str]:
     connected = threading.Event()
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="chaos-gate")
+    apply_credentials(client)
     client.reconnect_delay_set(min_delay=1, max_delay=5)
 
     def on_connect(c, userdata, flags, reason_code, properties=None) -> None:

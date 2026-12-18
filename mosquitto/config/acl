@@ -1,0 +1,23 @@
+# Quyen theo docs/CONTRACT.md. Topic ghi day du kem tien to parking/, tru healthcheck/ping.
+
+user backend
+topic read parking/#
+topic write parking/gate/+/cmd
+
+user gates
+topic write parking/gate/+/event
+topic write parking/gate/+/passed
+topic write parking/gate/+/ack
+topic write parking/device/gate_in/status
+topic write parking/device/gate_out/status
+topic read parking/gate/+/cmd
+
+user slots
+topic write parking/slot/+/state
+topic write parking/device/slots/status
+
+user tools
+topic readwrite parking/#
+
+user health
+topic write healthcheck/ping

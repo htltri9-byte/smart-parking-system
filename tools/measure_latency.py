@@ -31,9 +31,11 @@ from typing import Any
 
 try:
     import paho.mqtt.client as mqtt
+
 except ImportError:  # pragma: no cover - thông báo dễ hiểu thay vì traceback
     sys.exit("Thiếu gói 'paho-mqtt'. Cài: pip install -r tools/requirements.txt")
 
+from mqtt_auth import apply_credentials
 # Số lượt đầu bỏ đi (làm nóng: model ALPR, kết nối DB, driver camera còn nguội).
 WARMUP_TURNS = 2
 
@@ -116,6 +118,7 @@ def build_client(
 ) -> mqtt.Client:
     """Client MQTT chỉ lắng nghe (trừ chế độ sim tự publish event)."""
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="measure-latency")
+    apply_credentials(client)
     event_topic = topic(args, "event")
     cmd_topic = topic(args, "cmd")
 

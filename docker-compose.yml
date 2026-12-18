@@ -1,13 +1,17 @@
 services:
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2.0@sha256:6a332cc7a8dbe011cbc076180cbb76b37c6f0f55809682ea08e7980ef0112ad9
     ports:
       - "1883:1883"
+    networks:
+      - net_iot
+    environment:
+      MQTT_HEALTH_PASSWORD: ${MQTT_HEALTH_PASSWORD}
     volumes:
-      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/config:/mosquitto/config:ro
       - mosquitto_data:/mosquitto/data
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1883 -t healthcheck/ping -m ok || exit 1"]
+      test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1883 -u health -P \"$$MQTT_HEALTH_PASSWORD\" -t healthcheck/ping -m ok || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -15,10 +19,10 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:16
+    image: postgres:16@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c
     env_file: .env
-    ports:
-      - "5432:5432"
+    networks:
+      - net_data
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -32,8 +36,21 @@ services:
   backend:
     build: ./backend
     env_file: .env
+    environment:
+      FORECAST_URL: ${FORECAST_URL:-http://forecast:8003/forecast}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    networks:
+      net_edge:
+        priority: 100
+      net_iot:
+        priority: 80
+      net_ai:
+        priority: 60
+      # net_data là internal: để priority thấp nhất so với các mạng còn lại để mặc định
+      # tuyến đi ra ngoài không rơi vào mạng không có gateway này.
+      net_data:
+        priority: 40
     volumes:
       - ./data/images:/app/data/images
     healthcheck:
@@ -52,7 +69,9 @@ services:
   alpr:
     build: ./alpr
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
+    networks:
+      - net_ai
     environment:
       OCR_ENGINE: ${OCR_ENGINE:-rapidocr}
       PLATE_DETECTOR: ${PLATE_DETECTOR:-roi}
@@ -74,10 +93,39 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  forecast:
+    build: ./forecast
+    env_file: .env
+    environment:
+      FORECAST_PORT: "8003"
+      SLOTS_TOTAL: ${NUM_SLOTS:-4}
+      FORECAST_MIN_REAL_SESSIONS: ${FORECAST_MIN_REAL_SESSIONS:-200}
+      FORECAST_MODEL: /app/model/forecast_rf.joblib
+    ports:
+      - "127.0.0.1:8003:8003"
+    networks:
+      net_ai:
+        priority: 60
+      # net_data internal: chỉ dùng để đọc bảng sessions khi huấn luyện bằng dữ liệu thật.
+      net_data:
+        priority: 40
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   portal:
-    image: nginx:alpine
+    image: nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     ports:
       - "8080:80"
+    networks:
+      - net_edge
     volumes:
       - ./portal/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./portal/site:/usr/share/nginx/html:ro
@@ -95,3 +143,22 @@ services:
 volumes:
   mosquitto_data:
   pg_data:
+
+networks:
+  net_edge:
+    ipam:
+      config:
+        - subnet: 172.28.10.0/28
+  net_iot:
+    ipam:
+      config:
+        - subnet: 172.28.20.0/28
+  net_data:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.28.30.0/28
+  net_ai:
+    ipam:
+      config:
+        - subnet: 172.28.40.0/28

@@ -1,0 +1,5 @@
+# Chỉ dùng khi chạy test (không nằm trong image) - chạy trong container forecast:
+#   docker compose run --rm --no-deps -v "D:/BAITAP/smart-parking-system/forecast/tests:/tests:ro" forecast sh -c "pip install -q -r /dev-requirements.txt && cd /app && python -m pytest /tests -q"
+# (mount thêm file này vào /dev-requirements.txt, hoặc pip install trực tiếp pytest==9.2.0 httpx==0.28.1)
+pytest==9.2.0
+httpx==0.28.1

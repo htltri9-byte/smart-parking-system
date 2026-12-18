@@ -1,0 +1,2 @@
+trained_at,source,slots_total,n_samples,n_train,n_test,mae,rmse,data_start,data_end,model_path
+2026-12-18T01:46:37+00:00,simulated,4,1345,1076,269,0.284,0.36,2026-10-23T01:00:00+00:00,2026-12-18T01:00:00+00:00,/models/forecast_rf.joblib

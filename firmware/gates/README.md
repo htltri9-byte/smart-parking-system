@@ -32,10 +32,10 @@ WiFi/MQTT (file `config.h` đã được `.gitignore` bỏ qua).
 
 ```bash
 # Nghe toàn bộ bản tin của cả 2 cổng
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/#' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/#' -v
 
 # Giả lập backend mở barrier cổng ra
-docker compose exec mosquitto mosquitto_pub -h localhost \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" \
   -t 'parking/gate/out/cmd' -m '{"barrier":"open","lcd":["29B-12345","Con trong: 3"]}'
 ```
 
