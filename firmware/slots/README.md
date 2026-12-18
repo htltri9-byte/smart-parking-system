@@ -41,8 +41,8 @@ Kết quả mong đợi khi lên board:
 **1. Xem trạng thái các ô trên broker:**
 
 ```bash
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/slot/#' -v
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/device/slots/status' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/slot/#' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/device/slots/status' -v
 ```
 
 Đưa tay/vật vào ô 1 (dưới 20 cm) → thấy:
@@ -69,6 +69,6 @@ Rút nguồn board → broker tự phát `parking/device/slots/status offline` (
 
 ## Ghi chú
 
-- Chỉ publish khi trạng thái ô **thay đổi** (có hysteresis `OCCUPIED_CM` < `FREE_CM`) và publish trạng thái ban đầu sau khi kết nối MQTT.
+- Publish khi trạng thái ô **thay đổi** (có hysteresis `OCCUPIED_CM` < `FREE_CM`), khi ô đọc được lần đầu, và gửi lại trạng thái các ô đã đọc được mỗi `SLOT_HEARTBEAT_MS` (mặc định 5 s, đặt trong `config.h`). Ô chưa đọc được lần nào thì không gửi.
 - Publish của PubSubClient là QoS 0; backend subscribe QoS 1 vẫn nhận bình thường.
 - `ts` chỉ được thêm sau khi đồng bộ NTP; chưa sync thì backend tự gán thời gian.

@@ -21,6 +21,39 @@ Windows PowerShell: chạy `$env:PYTHONUTF8="1"` trước khi chạy các script
 | `soak_monitor.py` | Theo dõi soak test: online/offline, im lặng ô đỗ, MQTT của backend |
 | `chaos_test.py` | Chaos test compose: stop/start từng dịch vụ, đo thời gian healthy, kiểm tra luồng cổng |
 | `preflight.py` | Kiểm tra trước buổi demo: container healthy, camera, 3 thiết bị online, DB, một chu trình cổng, detector ALPR |
+| `summarize_hw.py` | Tổng hợp số đo phần cứng trong `results/hw_measurements.csv` (n, min, p50, p95, max) |
+| `measure_resources.py` | Đo CPU/RAM từng container Docker, ghi nối vào `results/docker_resources.csv` |
+
+## measure_resources.py - đo CPU/RAM container Docker
+
+```bash
+python tools/measure_resources.py --label idle --samples 5 --interval 1
+# chạy bench ALPR ở cửa sổ khác, rồi đo tải:
+python tools/measure_resources.py --label alpr_load --samples 10 --interval 1
+```
+
+- Chỉ dùng thư viện chuẩn + lệnh `docker stats --no-stream` (cần Docker Desktop đang chạy).
+- Ghi nối vào `results/docker_resources.csv` (tạo mới nếu chưa có), cột
+  `label,timestamp,container,cpu_pct,mem_mib,mem_pct` (RAM đổi về MiB; container xếp theo tên).
+- In mỗi lần lấy mẫu: số container, tổng RAM (MiB), tổng CPU (%). Không tự sinh số liệu khác.
+
+## summarize_hw.py - tổng hợp số đo phần cứng
+
+Số đo tay (điện áp, khoảng cách HC-SR04, thời gian barrier qua video...) ghi vào
+`results/hw_measurements.csv` với các cột `metric, unit, trial, value, note` (file chỉ có dòng tiêu đề sẵn).
+Script chỉ đọc số đã ghi, không tự sinh số liệu:
+
+```bash
+python tools/summarize_hw.py
+# đổi file vào/ra khi cần
+python tools/summarize_hw.py --input results/hw_measurements.csv --output results/hw_summary.csv
+```
+
+Kết quả: bảng markdown `metric, đơn vị, n, min, p50, p95, max` in ra màn hình và ghi
+`results/hw_summary.csv`. Dòng có `value` trống hoặc không phải số bị bỏ qua (có đếm).
+
+Các script trong `tools/` cần tài khoản MQTT (broker đã bật xác thực): đặt `MQTT_USERNAME=tools`
+và `MQTT_PASSWORD=...` trong shell trước khi chạy.
 
 ## measure_latency.py - độ trễ cảm biến → barrier
 

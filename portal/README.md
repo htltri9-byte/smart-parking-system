@@ -43,7 +43,7 @@ qua nginx. Nếu thật sự cần chạy tĩnh, sửa `API_BASE`/`WS_URL` trong
 3. Tạo phiên để thấy lịch sử (nếu capture-agent đang chạy):
 
    ```bash
-   docker compose exec mosquitto mosquitto_pub -h localhost \
+   docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" \
      -t 'parking/gate/in/event' -m '{"type":"vehicle_detected","distance_cm":30}'
    ```
 
@@ -58,6 +58,9 @@ qua nginx. Nếu thật sự cần chạy tĩnh, sửa `API_BASE`/`WS_URL` trong
 
 ## Ghi chú
 
-- Không thêm API mới: tìm biển số lọc phía client trên dữ liệu `/api/sessions`.
-- `GET /api/stats` dự kiến ở giai đoạn 6; hiện thống kê tính từ `/api/slots` và `/api/sessions`.
+- Tìm biển số lọc phía client trên dữ liệu `/api/sessions` (không cần API riêng).
+- `GET /api/stats` (giai đoạn 6): thẻ "Giờ cao điểm hôm nay" lấy từ API này.
+- `GET /api/forecast?hours=6` (giai đoạn 6): khối "Dự báo mức chiếm dụng" vẽ 6 cột bằng HTML/CSS (không thêm thư viện);
+  ghi rõ nguồn "Dữ liệu mô phỏng" hay "Dữ liệu thật (CSDL)"; tải lại khi mở WebSocket và khi có sự kiện cổng (gộp 3 s).
+  Nếu API lỗi, khối báo "Chưa có dự báo." và không làm lỗi các phần khác.
 - Portal là static; muốn thêm trang chỉ cần thêm file trong `portal/site/`.

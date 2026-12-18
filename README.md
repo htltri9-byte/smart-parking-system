@@ -73,7 +73,7 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 - **Cổng vào:** servo barrier ✅, LCD `0x27` ✅, HC-SR04 gờ giảm tốc ✅ (đã test phát hiện).
 - **Cổng ra:** chưa đấu servo/LCD/cảm biến — `OUT_LCD_ENABLED 0`.
 - **Khu đỗ `slots`:** chưa có board → giả lập bằng `tools/sim_esp32.py` (chỉ chạy khi board thật tắt, tránh trùng topic).
-- **Còn lại:** servo + LCD cổng ra, HC-SR04 `passed` cổng vào, bump/pass cổng ra; đặt `ROI` + YOLO weights cho ALPR.
+- **Còn lại:** servo + LCD cổng ra, HC-SR04 `passed` cổng vào, bump/pass cổng ra; đặt `ROI` cho ALPR.
 
 ## Công nghệ
 
@@ -82,7 +82,7 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 | Thiết bị | ESP32, HC-SR04, servo SG90, LCD I2C, USB camera |
 | Truyền thông | MQTT (Mosquitto), WebSocket, REST |
 | Backend | FastAPI, SQLAlchemy, PostgreSQL |
-| AI cục bộ | YOLOv8n (cắt biển số), EasyOCR hoặc PaddleOCR; Random Forest dự báo mật độ |
+| AI cục bộ | YOLOv8n (cắt biển số), EasyOCR hoặc PaddleOCR; Random Forest (scikit-learn) dự báo mật độ |
 | Triển khai | Docker Compose |
 
 ## Cấu trúc repo
@@ -90,12 +90,12 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 ```
 ├── AGENTS.md            quy tắc cho AI agent
 ├── docs/                CONTRACT.md (topic MQTT, CSDL, API), GIT_WORKFLOW.md
-├── docker-compose.yml   Mosquitto + PostgreSQL + backend
+├── docker-compose.yml   Mosquitto + PostgreSQL + backend + ALPR + forecast + portal
 ├── .env.example         mẫu cấu hình (bản thật .env không được commit)
 ├── backend/             FastAPI: MQTT, REST, WebSocket, PostgreSQL
 ├── alpr/                YOLOv8 + OCR, API nhận ảnh (cổng 8001)
 ├── capture-agent/       chụp ảnh từ USB camera, chạy trên máy host (cổng 8002)
-├── forecast/            AI dự báo mật độ
+├── forecast/            AI dự báo mật độ: Random Forest, API (cổng 8003)
 ├── portal/              Web Portal
 ├── firmware/            ESP32: gates (gộp cổng vào+ra), slots (PlatformIO)
 └── tools/               script giả lập, đo đạc
@@ -106,14 +106,17 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 1. `cp .env.example .env` rồi điền `POSTGRES_PASSWORD` và **đồng bộ cùng giá trị trong `DATABASE_URL`**.
 2. `docker compose up --build`
 3. Mở http://localhost:8000/api/health (mong đợi `mqtt_connected: true`) và http://localhost:8000/docs
-4. Giả lập thiết bị khi chưa có phần cứng:
+4. Giả lập thiết bị khi chưa có phần cứng (script dùng tài khoản `tools`):
    ```bash
    pip install -r tools/requirements.txt
-   python tools/sim_esp32.py --host localhost --interval 2
+   MQTT_USERNAME=tools MQTT_PASSWORD=<mật khẩu tools> python tools/sim_esp32.py --host localhost --interval 2
    ```
 5. Kiểm tra `GET /api/slots` đổi trạng thái theo simulator.
 
-Cấu hình Mosquitto hiện cho phép kết nối ẩn danh để phát triển. Bật xác thực trước khi demo thật.
+Mosquitto đã bật xác thực và phân quyền topic (`mosquitto/config/mosquitto.conf`, `mosquitto/config/acl`).
+Trước lần chạy đầu, tạo `mosquitto/config/passwd` (không commit) và điền mật khẩu vào `.env` — xem
+[docs/HUONG_DAN_LAP_DAT.md](docs/HUONG_DAN_LAP_DAT.md) mục 7.5.
+Giới hạn còn lại: mật khẩu MQTT đi dạng rõ trên cổng 1883 (chưa có TLS); API cổng 8000 chưa có đăng nhập.
 
 Firmware ESP32 (nạp qua PlatformIO):
 
@@ -144,11 +147,13 @@ Mọi module phải khớp [docs/CONTRACT.md](docs/CONTRACT.md) — muốn đổ
 
 | Dịch vụ | Cổng | Endpoint |
 |---|---|---|
-| Backend | 8000 | `GET /api/health`, `/api/slots`, `/api/events`, `/api/sessions`, `WS /ws` |
+| Backend | 8000 | `GET /api/health`, `/api/slots`, `/api/events`, `/api/sessions`, `/api/stats`, `/api/forecast`, `WS /ws` |
 | ALPR | 8001 | `POST /recognize` → `{"plate":"29B-12345","confidence":0.91,"ms":320}` |
 | Capture | 8002 | `GET /capture` → ảnh JPEG (chạy ngoài Docker) |
+| Forecast | 8003 | `GET /health`, `GET /forecast?hours=6` (chỉ backend gọi; xem `forecast/README.md`) |
 
-`GET /api/stats` và `GET /api/forecast` sẽ thêm ở giai đoạn 6.
+`GET /api/stats` và `GET /api/forecast` (giai đoạn 6) đã có theo `docs/CONTRACT.md`. Dự báo hiện dùng
+**dữ liệu mô phỏng** vì CSDL chưa đủ phiên thật (≥ 200 phiên thì tự huấn luyện từ CSDL).
 
 > **Sơ đồ chân ESP32 đang dùng** (board gộp `firmware/gates`, chân thật trong `include/config.h`): cổng vào — HC-SR04 gờ TRIG 25/ECHO 26, sau barrier TRIG 27/ECHO 14, servo 13, LCD `0x27`; cổng ra — TRIG 32/ECHO 33, TRIG 4/ECHO 5, servo 18, LCD `0x3F` (chưa bật). Mọi ECHO **qua cầu phân áp 1k/2k**; I2C SDA 21, SCL 22. Board `slots` dùng chân riêng, hiện giả lập bằng `tools/sim_esp32.py`.
 
@@ -170,12 +175,12 @@ Chi tiết trong [AGENTS.md](AGENTS.md). Tóm tắt:
 | 0. Khung dự án | 3 | Cấu trúc repo, AGENTS.md, CONTRACT.md, docker-compose | `docker compose up` chạy Mosquitto + PostgreSQL | ✅ |
 | 1. Backend lõi | 3 | FastAPI nhận MQTT, lưu CSDL, REST + WebSocket, simulator | Simulator gửi bản tin → dòng mới trong CSDL và qua WebSocket | ✅ |
 | 2. Firmware | 3–4 | 2 sketch ESP32: `gates` (cổng vào + ra gộp 1 board) và `slots` | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | 🟡 `gates` đã nạp & chạy: MQTT `online` cả 2 cổng, servo + LCD + HC-SR04 gờ cổng vào đã test OK; còn servo/LCD/cảm biến cổng ra, `passed` cổng vào và board `slots` (đang giả lập) |
-| 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 dịch vụ + detector `roi`/`yolo_onnx` đã có; cần trọng số thật và bộ ảnh mẫu của nhóm |
-| 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | ⬜ |
-| 5. Web Portal | 6–7 | Lưới ô đỗ thời gian thực, lịch sử, tìm biển số, thống kê | Portal hiển thị đúng trạng thái realtime | ⬜ |
-| 6. AI dự báo | 8 | Dữ liệu mô phỏng, Random Forest, API dự báo, hiện lên portal | Dự báo trả về và hiển thị được | ⬜ |
+| 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 đã chạy `yolo_onnx` với trọng số thật (`tools/yolo/download_weights.py`), 15/15 ảnh mẫu đúng, 55 test đạt; p50 ~1 s trên laptop này (chưa đạt 500 ms); cần ảnh biển thật của nhóm và đặt `ROI` |
+| 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | 🟡 code đã xong (`backend/app/gate_flow.py`); chưa chạy trọn luồng với camera + thiết bị thật (capture-agent chưa bật khi kiểm tra) |
+| 5. Web Portal | 6–7 | Lưới ô đỗ thời gian thực, lịch sử, tìm biển số, thống kê | Portal hiển thị đúng trạng thái realtime | ✅ đã kiểm trên trình duyệt (18/12/2026): kết nối WebSocket, lưới ô đỗ, lịch sử phiên, tìm biển số, thẻ "Giờ cao điểm hôm nay" và biểu đồ dự báo 6 giờ |
+| 6. AI dự báo | 8 | Dữ liệu mô phỏng, Random Forest, API dự báo, hiện lên portal | Dự báo trả về và hiển thị được | 🟡 service `forecast` (cổng 8003, Random Forest), `GET /api/stats`, `/api/forecast` và biểu đồ portal đã chạy, 9 test đạt, MAE 0,284 ô (mô phỏng); đã thử nhánh dữ liệu thật với 229 phiên giả tạo tạm (rồi xoá), chưa có đủ phiên thật trong CSDL |
 | 7. Đo đạc | 9 | Đo độ trễ cảm biến→barrier, độ chính xác ALPR, xuất CSV | Có CSV số liệu | 🟡 `tools/measure_latency.py` (sim/live) và `tools/bench_alpr.py` đã có; cần đo trên phần cứng thật |
-| 8. Hoàn thiện | 10 | Healthcheck, restart policy, README, kịch bản demo | Demo chạy trọn | ⬜ |
+| 8. Hoàn thiện | 10 | Healthcheck, restart policy, README, kịch bản demo | Demo chạy trọn | 🟡 healthcheck + `restart: unless-stopped` cho cả 6 dịch vụ, xác thực Mosquitto, README/tài liệu và `docs/DEMO_SCRIPT.md` đã có; chưa diễn tập demo trọn với thiết bị thật |
 
 <details>
 <summary><b>Prompt mẫu cho 3 module quan trọng</b> (mỗi prompt đều bắt đầu bằng "Đọc AGENTS.md và docs/CONTRACT.md.")</summary>

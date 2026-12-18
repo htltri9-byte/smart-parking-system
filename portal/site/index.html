@@ -33,6 +33,11 @@
           <span class="stat-label">Phiên đang hiển thị</span>
           <strong id="statSessions">–</strong>
         </article>
+        <article class="stat">
+          <span class="stat-label">Giờ cao điểm hôm nay</span>
+          <strong id="statPeak">–</strong>
+          <span class="stat-hint" id="statPeakHint">chưa có dữ liệu</span>
+        </article>
       </section>
 
       <section class="panel">
@@ -41,6 +46,21 @@
         </div>
         <div id="slotGrid" class="slot-grid"></div>
         <p id="slotsEmpty" class="empty" hidden>Chưa có dữ liệu ô đỗ.</p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Dự báo mức chiếm dụng (6 giờ tới)</h2>
+          <span id="forecastSource" class="panel-note">–</span>
+        </div>
+        <div
+          id="forecastChart"
+          class="forecast-chart"
+          role="img"
+          aria-label="Biểu đồ dự báo mức chiếm dụng 6 giờ tới"
+        ></div>
+        <p id="forecastEmpty" class="empty" hidden>Chưa có dự báo.</p>
+        <p id="forecastNote" class="forecast-note">Đang tải dự báo…</p>
       </section>
 
       <section class="panel">

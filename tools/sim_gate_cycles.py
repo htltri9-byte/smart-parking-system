@@ -28,9 +28,11 @@ import time
 
 try:
     import paho.mqtt.client as mqtt
+
 except ImportError:  # pragma: no cover - thông báo dễ hiểu thay vì traceback
     sys.exit("Thiếu gói 'paho-mqtt'. Cài: pip install -r tools/requirements.txt")
 
+from mqtt_auth import apply_credentials
 # Khoảng cách mặc định giữa hai lượt: backend bỏ qua event trùng trong
 # GATE_COOLDOWN_SECONDS (mặc định 5 s), nên gap phải lớn hơn ngưỡng đó.
 DEFAULT_GAP_S = 6.0
@@ -77,6 +79,7 @@ def build_client(
     args: argparse.Namespace, inbox: Inbox, connected
 ) -> mqtt.Client:
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="sim-gate-cycles")
+    apply_credentials(client)
     cmd_topic = topic(args, "cmd")
 
     def on_connect(c, userdata, flags, reason_code, properties=None) -> None:

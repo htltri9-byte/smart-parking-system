@@ -39,7 +39,7 @@ Kết quả mong đợi khi lên board:
 **1. Xem toàn bộ bản tin trên broker:**
 
 ```bash
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/#' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/#' -v
 ```
 
 Khi có xe tới gờ giảm tốc cổng ra:
@@ -60,7 +60,7 @@ curl "http://localhost:8000/api/events?limit=10"
 **3. Thử lệnh barrier + LCD:**
 
 ```bash
-docker compose exec mosquitto mosquitto_pub -h localhost -t 'parking/gate/out/cmd' \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/out/cmd' \
   -m '{"barrier":"open","lcd":["29B-12345","Tam biet"]}'
 ```
 

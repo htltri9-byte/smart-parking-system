@@ -11,6 +11,8 @@ const state = {
   ws: null,
   reconnectDelay: 1000,
   refreshTimer: null,
+  forecastTimer: null,
+  forecast: null,
 };
 
 const el = {
@@ -25,6 +27,12 @@ const el = {
   statTotal: document.getElementById("statTotal"),
   statInside: document.getElementById("statInside"),
   statSessions: document.getElementById("statSessions"),
+  statPeak: document.getElementById("statPeak"),
+  statPeakHint: document.getElementById("statPeakHint"),
+  forecastChart: document.getElementById("forecastChart"),
+  forecastEmpty: document.getElementById("forecastEmpty"),
+  forecastSource: document.getElementById("forecastSource"),
+  forecastNote: document.getElementById("forecastNote"),
   lastUpdate: document.getElementById("lastUpdate"),
 };
 
@@ -161,6 +169,86 @@ function scheduleSessionRefresh() {
   }, 600);
 }
 
+// ---- thống kê hôm nay + dự báo ----
+async function loadStats() {
+  try {
+    const stats = await apiGet("/api/stats");
+    el.statPeak.textContent = stats.peak_hour === null ? "—" : `${stats.peak_hour}h`;
+    el.statPeakHint.textContent =
+      stats.peak_hour === null ? "chưa có phiên vào hôm nay" : `${stats.peak_hour_entries} lượt vào hôm nay`;
+  } catch (err) {
+    console.error("Không tải được /api/stats", err);
+    el.statPeak.textContent = "–";
+    el.statPeakHint.textContent = "không tải được";
+  }
+}
+
+function renderForecast() {
+  const data = state.forecast;
+  el.forecastChart.replaceChildren();
+  if (!data || !Array.isArray(data.items) || data.items.length === 0) {
+    el.forecastEmpty.hidden = false;
+    el.forecastEmpty.textContent = "Chưa có dự báo.";
+    el.forecastSource.textContent = "–";
+    el.forecastNote.textContent = "Không có dữ liệu dự báo.";
+    return;
+  }
+
+  el.forecastEmpty.hidden = true;
+  el.forecastSource.textContent = data.data_source === "database" ? "Dữ liệu thật (CSDL)" : "Dữ liệu mô phỏng";
+  for (const item of data.items) {
+    const col = document.createElement("div");
+    col.className = "forecast-col";
+
+    const value = document.createElement("span");
+    value.className = "forecast-value";
+    value.textContent = `${item.predicted_occupied.toFixed(1)}/${data.slots_total}`;
+
+    const barWrap = document.createElement("div");
+    barWrap.className = "forecast-bar-wrap";
+    const bar = document.createElement("div");
+    bar.className = "forecast-bar";
+    bar.style.height = `${Math.max(2, Math.min(100, item.occupancy_pct))}%`;
+    bar.title = `${item.hour}h: ${item.predicted_occupied} ô có xe, ${item.predicted_free} ô trống`;
+    barWrap.append(bar);
+
+    const hour = document.createElement("span");
+    hour.className = "forecast-hour";
+    hour.textContent = `${item.hour}h`;
+
+    col.append(value, barWrap, hour);
+    el.forecastChart.append(col);
+  }
+
+  const generated = new Date(data.generated_at);
+  const stamp = Number.isNaN(generated.getTime())
+    ? ""
+    : ` · tạo lúc ${generated.toLocaleTimeString("vi-VN", { hour12: false })}`;
+  el.forecastNote.textContent =
+    data.data_source === "database"
+      ? `Dự báo từ dữ liệu phiên thật trong CSDL${stamp}.`
+      : `Dữ liệu mô phỏng (chưa đủ phiên thật để huấn luyện)${stamp}.`;
+}
+
+async function loadForecast() {
+  try {
+    state.forecast = await apiGet("/api/forecast?hours=6");
+  } catch (err) {
+    console.error("Không tải được /api/forecast", err);
+    state.forecast = null;
+  }
+  renderForecast();
+}
+
+function scheduleForecastRefresh() {
+  if (state.forecastTimer) return;
+  state.forecastTimer = setTimeout(() => {
+    state.forecastTimer = null;
+    loadStats();
+    loadForecast();
+  }, 3000);
+}
+
 // ---- WebSocket ----
 function setConn(status, text) {
   el.connDot.className = `dot ${status}`;
@@ -181,6 +269,7 @@ function handleMessage(message) {
     const topic = message.topic || "";
     if (/\/gate\/(in|out)\/(event|passed)$/.test(topic)) {
       scheduleSessionRefresh();
+      scheduleForecastRefresh();
     }
   }
 }
@@ -202,6 +291,8 @@ function connect() {
     setConn("online", "Đã kết nối");
     loadSlots();
     loadSessions();
+    loadStats();
+    loadForecast();
   });
 
   ws.addEventListener("message", (event) => {
@@ -233,4 +324,6 @@ el.plateSearch.addEventListener("input", (event) => {
 
 loadSlots();
 loadSessions();
+loadStats();
+loadForecast();
 connect();

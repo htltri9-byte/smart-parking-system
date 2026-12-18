@@ -8,9 +8,11 @@ __pycache__/
 .venv/
 *.db
 mosquitto/data/
+mosquitto/config/passwd
 .pio/
 *.pt
 *.onnx
+*.joblib
 *.weights
 # Trọng số model không commit (đã nằm trong *.pt/*.onnx ở trên); giữ models/.gitkeep
 # Ảnh mẫu ALPR: giữ labels.csv để commit, bỏ ảnh (dùng lại: xem labels.csv)

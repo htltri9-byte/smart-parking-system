@@ -36,7 +36,7 @@ Kết quả mong đợi khi lên board:
 **1. Xem toàn bộ bản tin trên broker** (máy chạy Docker):
 
 ```bash
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/#' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/#' -v
 ```
 
 Kết quả mong đợi khi có xe tới gờ giảm tốc:
@@ -56,10 +56,10 @@ curl http://localhost:8000/api/health     # {"status":"ok","mqtt_connected":true
 curl http://localhost:8000/api/events?limit=10   # có các bản tin gate/in/...
 ```
 
-**3. Thử lệnh barrier + LCD** (chưa có code gửi lệnh ở backend, giai đoạn 4):
+**3. Thử lệnh barrier + LCD bằng tay** (khi có xe vào, backend cũng tự phát lệnh này — xem `backend/app/gate_flow.py`):
 
 ```bash
-docker compose exec mosquitto mosquitto_pub -h localhost -t 'parking/gate/in/cmd' \
+docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/in/cmd' \
   -m '{"barrier":"open","lcd":["29B-12345","Con trong: 3"]}'
 ```
 
@@ -76,4 +76,4 @@ py tools/sim_esp32.py --host localhost --interval 2
 
 - Publish của PubSubClient là QoS 0 (thư viện không hỗ trợ publish QoS 1); backend subscribe QoS 1 vẫn nhận bình thường.
 - `ts` chỉ được thêm vào payload sau khi đồng bộ NTP; khi chưa sync backend tự gán thời gian hiện tại.
-- Chưa tự mở barrier khi phát hiện xe: hợp đồng quy định backend phát lệnh qua `gate/in/cmd` (giai đoạn 4 chưa làm).
+- Board không tự mở barrier khi phát hiện xe: backend nhận `gate/in/event`, gọi `/capture` + ALPR rồi phát lệnh qua `gate/in/cmd` (`backend/app/gate_flow.py`).

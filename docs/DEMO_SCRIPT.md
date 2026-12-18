@@ -92,7 +92,7 @@ python tools/preflight.py            # phải PASS 6/6
 Lệnh kiểm tra (nếu cần chiếu terminal):
 
 ```bash
-docker compose exec mosquitto mosquitto_sub -h localhost -t 'parking/gate/#' -v
+docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/#' -v
 ```
 
 ### Bước 2 - Xe ra (1,5 phút)
