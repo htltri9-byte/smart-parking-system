@@ -17,45 +17,84 @@ Hệ thống quản lý bãi xe thông minh: cảm biến ở gờ giảm tốc 
 ```mermaid
 flowchart LR
     subgraph Board["Mô hình bãi xe"]
-        GIN["ESP32 gates: cổng vào"]
-        GOUT["ESP32 gates: cổng ra"]
-        SLT["ESP32 khu đỗ (giả lập)"]
+        GATES["1 board ESP32 gates: cổng vào + cổng ra"]
+        SLT["ESP32 khu đỗ (slots)"]
     end
-    CAM["USB camera"] --> CAP["Camera service (máy host)"]
-    GIN -- MQTT --> MQ[("Mosquitto")]
-    GOUT -- MQTT --> MQ
-    SLT -- MQTT --> MQ
-    MQ --> BE["FastAPI backend"]
-    BE -- "lệnh barrier, LCD" --> MQ
+    CAM["USB camera"] --> CAP["camera-service (máy host, cổng 8002)"]
+    GATES -- "MQTT: gate/in/*, gate/out/*" --> MQ[("Mosquitto")]
+    SLT -- "MQTT: slot/<n>/state" --> MQ
+    MQ -- "sự kiện, trạng thái" --> BE["FastAPI backend (cổng 8000)"]
+    BE -- "MQTT: gate/<in|out>/cmd" --> MQ
+    MQ --> BE
     BE --> DB[("PostgreSQL")]
     BE -- "GET /capture" --> CAP
-    BE -- "POST /recognize" --> ALPR["ALPR: YOLOv8 + OCR"]
-    BE -- WebSocket --> PORTAL["Web Portal"]
-    BE --> FC["Dịch vụ dự báo"]
+    BE -- "POST /recognize" --> ALPR["ALPR: YOLOv8 + OCR (cổng 8001)"]
+    BE -- WebSocket --> PORTAL["Web Portal (cổng 8080)"]
+    BE --> FC["Dịch vụ dự báo (cổng 8003)"]
 ```
 
+> Một board ESP32 `firmware/gates` làm **cả hai cổng**: nó phát bản tin cho cả `gate/in/*` lẫn `gate/out/*` và giữ trạng thái của cả `gate_in` và `gate_out` (xem `docs/CONTRACT.md`).
 > `camera-service` **không chạy trong Docker**: truyền USB camera vào container trên Windows khá rắc rối. Nó mở API `GET /capture` trả ảnh JPEG trên cổng 8002, backend gọi vào đó.
 
 ### Luồng xe vào
 
 ```mermaid
 sequenceDiagram
-    participant G as ESP32 cổng vào
+    participant G as ESP32 gates (cổng vào)
     participant M as Mosquitto
     participant B as Backend
-    participant C as Camera service
+    participant C as camera-service
     participant A as ALPR
+    participant D as PostgreSQL
     G->>M: gate/in/event (xe tới gờ giảm tốc)
     M->>B: bản tin sự kiện
     B->>C: GET /capture
     C-->>B: ảnh JPEG
     B->>A: POST /recognize
     A-->>B: biển số, độ tin cậy
-    B->>M: gate/in/cmd (open + nội dung LCD)
-    M->>G: lệnh mở barrier
-    G->>M: gate/in/passed (xe đã qua)
-    B->>M: gate/in/cmd (close)
+    alt Biển hợp lệ
+        B->>D: tạo phiên (status=inside) + plate_reads
+        B->>M: gate/in/cmd (open + nội dung LCD)
+        M->>G: lệnh mở barrier
+        G->>M: gate/in/passed (xe đã qua)
+        M->>B: bản tin passed
+        B->>M: gate/in/cmd (close)
+        M->>G: lệnh đóng barrier
+    else Không đọc được biển
+        Note over B: không tạo phiên, không mở barrier
+    end
 ```
+
+### Luồng xe ra
+
+```mermaid
+sequenceDiagram
+    participant G as ESP32 gates (cổng ra)
+    participant M as Mosquitto
+    participant B as Backend
+    participant C as camera-service
+    participant A as ALPR
+    participant D as PostgreSQL
+    G->>M: gate/out/event (xe tới gờ giảm tốc)
+    M->>B: bản tin sự kiện
+    B->>C: GET /capture
+    C-->>B: ảnh JPEG
+    B->>A: POST /recognize
+    A-->>B: biển số, độ tin cậy
+    alt Biển hợp lệ
+        B->>D: tìm phiên inside theo biển, ghi exit_time, status=exited + plate_reads
+        B->>M: gate/out/cmd (open + nội dung LCD)
+        M->>G: lệnh mở barrier
+        G->>M: gate/out/passed (xe đã qua)
+        M->>B: bản tin passed
+        B->>M: gate/out/cmd (close)
+        M->>G: lệnh đóng barrier
+    else Không đọc được biển
+        Note over B: không đóng phiên, không mở barrier
+    end
+```
+
+> Nếu không có bản tin `passed`, backend tự gửi lệnh đóng sau `GATE_OPEN_SECONDS`.
 
 ## Mô hình
 
