@@ -10,7 +10,7 @@ Hệ thống quản lý bãi xe thông minh: cảm biến ở gờ giảm tốc 
 - Mở và đóng barrier bằng servo, hiển thị biển số và số ô trống lên LCD/LED.
 - Theo dõi 2 ô đỗ bằng cảm biến siêu âm HC-SR04 (ô 3-4 giữ trong CSDL nhưng không hiển thị), đẩy trạng thái lên Web Portal qua WebSocket.
 - Điều phối nội bộ: gợi ý khu còn chỗ, dự báo mật độ bằng mô hình học máy.
-- Toàn bộ dịch vụ đóng gói bằng Docker Compose (riêng `capture-agent` chạy ngoài Docker).
+- Toàn bộ dịch vụ đóng gói bằng Docker Compose (riêng `camera-service` chạy ngoài Docker).
 
 ## Kiến trúc
 
@@ -21,7 +21,7 @@ flowchart LR
         GOUT["ESP32 gates: cổng ra"]
         SLT["ESP32 khu đỗ (giả lập)"]
     end
-    CAM["USB camera"] --> CAP["Capture agent (máy host)"]
+    CAM["USB camera"] --> CAP["Camera service (máy host)"]
     GIN -- MQTT --> MQ[("Mosquitto")]
     GOUT -- MQTT --> MQ
     SLT -- MQTT --> MQ
@@ -34,7 +34,7 @@ flowchart LR
     BE --> FC["Dịch vụ dự báo"]
 ```
 
-> `capture-agent` **không chạy trong Docker**: truyền USB camera vào container trên Windows khá rắc rối. Nó mở API `GET /capture` trả ảnh JPEG trên cổng 8002, backend gọi vào đó.
+> `camera-service` **không chạy trong Docker**: truyền USB camera vào container trên Windows khá rắc rối. Nó mở API `GET /capture` trả ảnh JPEG trên cổng 8002, backend gọi vào đó.
 
 ### Luồng xe vào
 
@@ -43,7 +43,7 @@ sequenceDiagram
     participant G as ESP32 cổng vào
     participant M as Mosquitto
     participant B as Backend
-    participant C as Capture agent
+    participant C as Camera service
     participant A as ALPR
     G->>M: gate/in/event (xe tới gờ giảm tốc)
     M->>B: bản tin sự kiện
@@ -94,7 +94,7 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 ├── .env.example         mẫu cấu hình (bản thật .env không được commit)
 ├── backend/             FastAPI: MQTT, REST, WebSocket, PostgreSQL
 ├── alpr/                YOLOv8 + OCR, API nhận ảnh (cổng 8001)
-├── capture-agent/       chụp ảnh từ USB camera, chạy trên máy host (cổng 8002)
+├── camera-service/       chụp ảnh từ USB camera, chạy trên máy host (cổng 8002)
 ├── forecast/            AI dự báo mật độ: Random Forest, API (cổng 8003)
 ├── portal/              Web Portal
 ├── firmware/            ESP32: gates (gộp cổng vào+ra), slots (PlatformIO)
@@ -149,7 +149,7 @@ Mọi module phải khớp [docs/CONTRACT.md](docs/CONTRACT.md) — muốn đổ
 |---|---|---|
 | Backend | 8000 | `GET /api/health`, `/api/slots`, `/api/events`, `/api/sessions`, `/api/stats`, `/api/forecast`, `WS /ws` |
 | ALPR | 8001 | `POST /recognize` → `{"plate":"29B-12345","confidence":0.91,"ms":320}` |
-| Capture | 8002 | `GET /capture` → ảnh JPEG (chạy ngoài Docker) |
+| Camera service | 8002 | `GET /capture` → ảnh JPEG (chạy ngoài Docker) |
 | Forecast | 8003 | `GET /health`, `GET /forecast?hours=6` (chỉ backend gọi; xem `forecast/README.md`) |
 
 `GET /api/stats` và `GET /api/forecast` (giai đoạn 6) đã có theo `docs/CONTRACT.md`. Dự báo hiện dùng

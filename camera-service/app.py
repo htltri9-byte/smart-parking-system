@@ -1,4 +1,4 @@
-"""capture-agent - đọc camera trên MÁY HOST và trả ảnh JPEG cho backend.
+"""camera-service - đọc camera trên MÁY HOST và trả ảnh JPEG cho backend.
 
 Chạy ngoài Docker (xem README.md). Backend trong container gọi
 http://host.docker.internal:8002/capture.
@@ -313,7 +313,7 @@ reader = FrameReader(settings)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info(
-        "capture-agent: nguồn=%s (%s), %dx%d, cổng %d, lật=%s",
+        "camera-service: nguồn=%s (%s), %dx%d, cổng %d, lật=%s",
         settings.source,
         source_kind(settings.source),
         settings.width,
@@ -326,7 +326,7 @@ async def lifespan(app: FastAPI):
     reader.stop()
 
 
-app = FastAPI(title="Smart Parking Capture Agent", lifespan=lifespan)
+app = FastAPI(title="Smart Parking Camera Service", lifespan=lifespan)
 
 
 @app.get("/health")

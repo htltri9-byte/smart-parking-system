@@ -2,7 +2,7 @@
 
 Các mục kiểm tra:
     1. containers  - mọi dịch vụ Docker Compose đang healthy
-    2. capture-agent - GET /health, `camera_ok` phải true
+    2. camera-service - GET /health, `camera_ok` phải true
     3. devices     - 3 thiết bị online theo bản tin retained `parking/device/<id>/status`
     4. database    - GET /api/health của backend với `db_connected` true
     5. simulator   - một chu trình cổng: event -> cmd open -> (ack + passed) -> cmd close
@@ -126,7 +126,7 @@ def check_containers(args: argparse.Namespace) -> Check:
     return Check("containers", True, detail)
 
 
-# ---- capture-agent ----
+# ---- camera-service ----
 def check_capture(args: argparse.Namespace) -> Check:
     url = args.capture_url.rstrip("/") + "/health"
     try:
@@ -135,10 +135,10 @@ def check_capture(args: argparse.Namespace) -> Check:
         data = response.json()
     except requests.RequestException as exc:
         return Check(
-            "capture-agent",
+            "camera-service",
             False,
             f"GET {url} lỗi: {exc}",
-            "chạy `python capture-agent/app.py` trên máy host (cổng 8002)",
+            "chạy `python camera-service/app.py` trên máy host (cổng 8002)",
         )
     ok = bool(data.get("camera_ok"))
     detail = (
@@ -148,8 +148,8 @@ def check_capture(args: argparse.Namespace) -> Check:
     if not ok:
         error = data.get("last_error")
         detail += f" | last_error={error}" if error else ""
-        return Check("capture-agent", False, detail, "kiểm tra camera/file video và CAMERA_SOURCE")
-    return Check("capture-agent", True, detail)
+        return Check("camera-service", False, detail, "kiểm tra camera/file video và CAMERA_SOURCE")
+    return Check("camera-service", True, detail)
 
 
 # ---- detector ALPR qua /health ----
@@ -397,7 +397,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--compose-cmd", default=None, help="lệnh compose (mặc định tự dò)")
     parser.add_argument("--docker", default="docker", help="lệnh docker dùng để inspect")
     parser.add_argument("--url", default="http://localhost:8000", help="địa chỉ backend")
-    parser.add_argument("--capture-url", default="http://localhost:8002", help="địa chỉ capture-agent")
+    parser.add_argument("--capture-url", default="http://localhost:8002", help="địa chỉ camera-service")
     parser.add_argument("--alpr-url", default="http://localhost:8001", help="địa chỉ dịch vụ ALPR")
     parser.add_argument(
         "--plate-detector",
@@ -447,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
 
     checks = [
         ("containers", check_containers),
-        ("capture-agent", check_capture),
+        ("camera-service", check_capture),
         ("devices", check_devices),
         ("database", check_database),
         ("simulator", check_cycle),

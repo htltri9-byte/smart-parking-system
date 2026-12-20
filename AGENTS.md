@@ -14,4 +14,4 @@ FastAPI, PostgreSQL, YOLOv8 + EasyOCR/PaddleOCR, Docker Compose, Web Portal.
 - Phần cứng (sơ đồ chân, điện áp, nguồn servo) do người kiểm tra, không giả định.
 
 ## Cấu trúc
-backend/ (FastAPI) | alpr/ | capture-agent/ | forecast/ | portal/ | firmware/ | tools/ | docs/
+backend/ (FastAPI) | alpr/ | camera-service/ | forecast/ | portal/ | firmware/ | tools/ | docs/

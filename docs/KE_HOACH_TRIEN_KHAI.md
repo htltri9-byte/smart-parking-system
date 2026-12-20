@@ -20,7 +20,7 @@ Cập nhật lần cuối: 18/12/2026.
 | Firmware `gate_in` | 🟡 build OK, `config.h` đã điền thật | WiFi `Note13 Pro`, `MQTT_HOST 10.33.81.67` |
 | Firmware `gate_out` | ✅ gộp trong board `gates`, đã điền WiFi/MQTT thật | `firmware/gates/include/config.h` |
 | Firmware `slots` | 🔴 build OK nhưng `config.h` còn placeholder | như trên |
-| capture-agent | 🟡 chạy được với camera điện thoại IP Webcam, flip hv | `CAMERA_SOURCE=http://10.248.13.245:8080/video` |
+| camera-service | 🟡 chạy được với camera điện thoại IP Webcam, flip hv | `CAMERA_SOURCE=http://10.248.13.245:8080/video` |
 | Dữ liệu CSDL | ✅ đã dọn dữ liệu test, giữ slots | sessions/plate_reads/gate_traces/events = 0 |
 | Giai đoạn 6 (dự báo) | 🟡 chạy được với dữ liệu mô phỏng | `forecast/` (cổng 8003, Random Forest), `GET /api/stats`, `GET /api/forecast`, biểu đồ portal; 9 test đạt; MAE 0,284 ô (mô phỏng) |
 | Giai đoạn 7 (đo đạc) | 🟡 có công cụ, chưa đo trên phần cứng thật | `tools/bench_alpr.py`, `tools/measure_latency.py`, `tools/measure_resources.py` |
@@ -188,9 +188,9 @@ docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASS
 
 ## 5. Phần D — Luồng thật end-to-end
 
-### D1. Chuẩn bị camera & capture-agent
+### D1. Chuẩn bị camera & camera-service
 ```powershell
-cd capture-agent
+cd camera-service
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -285,7 +285,7 @@ python tools/bench_alpr.py --dir data/samples --csv ket-qua-alpr.csv
 | HC-SR04 luôn trả -1 | đấu ngược TRIG/ECHO, thiếu cầu phân áp, thiếu 5V | đảo dây kiểm tra, đo Vout ≈ 3.3 V |
 | HC-SR04 đọc sai kiểu 2 cm | nhiễu chéo giữa cảm biến | kiểm tra round-robin đang bật; tăng `SAMPLE_MS` |
 | LCD không hiện chữ | sai địa chỉ I2C / tương phản / dây SDA-SCL | quét I2C 0x27/0x3F, chỉnh biến trở |
-| Backend log `Không lấy được ảnh` | capture-agent tắt / firewall 8002 | chạy agent, mở rule firewall, test D1 |
+| Backend log `Không lấy được ảnh` | camera-service tắt / firewall 8002 | chạy service, mở rule firewall, test D1 |
 | `Gọi ALPR lỗi: timed out` | `ROI` quá rộng, ảnh lớn | đặt `ROI`, giảm `CAMERA_WIDTH` |
 | `plate: null` liên tục | ROI sai chỗ, thiếu sáng, biển nhỏ | chụp thử `?debug=true` xem `raw`, chỉnh ROI/ánh sáng |
 | Phiên không được tạo | `valid=false` hoặc biển không khớp mẫu VN | xem `raw`; đảm bảo biển in đúng chuẩn |
@@ -379,7 +379,7 @@ Lấy `ts` của `event` và thời điểm barrier bắt đầu quay (từ vide
 - [ ] C1 servo, C2 LCD, C3 cảm biến cổng, C4 cảm biến ô đỗ, C5 last will
 
 **Hệ thống**
-- [ ] D1 capture-agent + firewall
+- [ ] D1 camera-service + firewall
 - [ ] D2 ROI
 - [ ] D3 luồng vào (giả lập)
 - [ ] D4 luồng ra (giả lập)

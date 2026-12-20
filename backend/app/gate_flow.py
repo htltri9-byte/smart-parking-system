@@ -1,7 +1,7 @@
 """Luồng cổng (giai đoạn 4).
 
 Nhận sự kiện cảm biến qua MQTT (đã được bridge chuyển vào hàng đợi), gọi
-capture-agent để lấy ảnh, gửi ALPR nhận diện biển, mở/đóng barrier và ghi
+camera-service để lấy ảnh, gửi ALPR nhận diện biển, mở/đóng barrier và ghi
 phiên gửi xe (`sessions`, `plate_reads`) theo docs/CONTRACT.md.
 
 Chạy trong một luồng nền riêng để không chặn callback MQTT (mỗi lần
@@ -150,8 +150,8 @@ class GateFlow:
                     ms,
                 )
         else:
-            trace.notes.append("không lấy được ảnh từ capture-agent")
-            log.warning("Không lấy được ảnh từ capture-agent (%s)", settings.capture_url)
+            trace.notes.append("không lấy được ảnh từ camera-service")
+            log.warning("Không lấy được ảnh từ camera-service (%s)", settings.capture_url)
 
         if direction == "in":
             session_id = self._entry(plate, confidence, valid, ms, ts, image, trace)
@@ -299,8 +299,8 @@ class GateFlow:
     def _capture(self) -> bytes | None:
         try:
             return _http_get(settings.capture_url, settings.http_timeout)
-        except Exception as exc:  # capture-agent tắt / chưa có khung hình
-            log.warning("Gọi capture-agent lỗi: %s", exc)
+        except Exception as exc:  # camera-service tắt / chưa có khung hình
+            log.warning("Gọi camera-service lỗi: %s", exc)
             return None
 
     def _recognize(self, image: bytes) -> dict[str, Any] | None:

@@ -1,13 +1,13 @@
-"""Do IP dien thoai chay IP Webcam va in lenh chay capture-agent.
+"""Do IP dien thoai chay IP Webcam va in lenh chay camera-service.
 
 Hotspot dien thoai cap IP moi moi lan bat, nen IP dien thoai thay doi. Script nay
-quet mang LAN (cong 8080) de tim luong MJPEG, roi in lenh chay capture-agent cho ban.
+quet mang LAN (cong 8080) de tim luong MJPEG, roi in lenh chay camera-service cho ban.
 
 Chay:
     python tools/set_camera_host.py                    # do IP, in lenh
     python tools/set_camera_host.py --ip 10.248.13.245 # kiem tra IP cu the
     python tools/set_camera_host.py --flip hv          # chon chieu xoay anh
-    python tools/set_camera_host.py --run              # do IP va chay capture-agent
+    python tools/set_camera_host.py --run              # do IP va chay camera-service
     python tools/set_camera_host.py --write-launcher   # ghi file chay nhanh
 
 Thoat ma:
@@ -28,7 +28,7 @@ from urllib.request import urlopen
 from urllib.error import URLError, HTTPError
 
 ROOT = Path(__file__).resolve().parent.parent
-CAPTURE = ROOT / "capture-agent"
+CAPTURE = ROOT / "camera-service"
 VENV_PY = (
     CAPTURE / ".venv" / "Scripts" / "python.exe"
     if sys.platform == "win32"
@@ -181,12 +181,12 @@ def write_launchers(url: str, flip: str) -> None:
     print(f"[ghi] {sh}")
 
 
-def run_agent(url: str, flip: str) -> int:
+def run_service(url: str, flip: str) -> int:
     python = str(VENV_PY) if VENV_PY.exists() else "python"
     env = dict(__import__("os").environ)
     env["CAMERA_SOURCE"] = url
     env["CAMERA_FLIP"] = flip
-    log_path = ROOT / "tools" / "capture-agent.log"
+    log_path = ROOT / "tools" / "camera-service.log"
     log_file = log_path.open("ab")
     proc = subprocess.Popen(
         [python, "app.py"], cwd=str(CAPTURE), env=env,
@@ -199,12 +199,12 @@ def run_agent(url: str, flip: str) -> int:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Do IP dien thoai chay IP Webcam va in lenh chay capture-agent.",
+        description="Do IP dien thoai chay IP Webcam va in lenh chay camera-service.",
     )
     parser.add_argument("--ip", default=None, help="kiem tra IP cu the, bo qua buoc do")
     parser.add_argument("--flip", default="none", help="chieu xoay anh: none, h, v, hv, cw, ccw")
-    parser.add_argument("--run", action="store_true", help="do IP roi chay capture-agent")
-    parser.add_argument("--write-launcher", action="store_true", help="ghi file chay nhanh trong capture-agent/")
+    parser.add_argument("--run", action="store_true", help="do IP roi chay camera-service")
+    parser.add_argument("--write-launcher", action="store_true", help="ghi file chay nhanh trong camera-service/")
     parser.add_argument("--scan-timeout", type=float, default=1.0, help="thoi gian cho moi IP (giay)")
     return parser.parse_args(argv)
 
@@ -231,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     print("Lenh chay (PowerShell):")
     print(f'  $env:CAMERA_SOURCE = "{url}"; $env:CAMERA_FLIP = "{args.flip}"; .\\.venv\\Scripts\\python.exe app.py')
     print("Lenh chay (Git Bash):")
-    print(f'  CAMERA_SOURCE="{url}" CAMERA_FLIP="{args.flip}" capture-agent/.venv/Scripts/python.exe capture-agent/app.py')
+    print(f'  CAMERA_SOURCE="{url}" CAMERA_FLIP="{args.flip}" camera-service/.venv/Scripts/python.exe camera-service/app.py')
     print()
     print(f"Kiem tra: curl http://localhost:8002/health  (flip={args.flip})")
 
@@ -239,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         write_launchers(url, args.flip)
 
     if args.run:
-        return run_agent(url, args.flip)
+        return run_service(url, args.flip)
     return 0
 
 

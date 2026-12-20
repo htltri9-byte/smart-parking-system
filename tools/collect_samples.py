@@ -1,6 +1,6 @@
 """Thu thập ảnh mẫu biển số để đo chất lượng ALPR (dùng cho tools/bench_alpr.py).
 
-Mỗi lần nhấn Enter: script gọi capture-agent (GET /capture) lấy khung hình mới nhất,
+Mỗi lần nhấn Enter: script gọi camera-service (GET /capture) lấy khung hình mới nhất,
 hỏi biển số thật của xe đang đặt trước camera và điều kiện chụp, rồi lưu:
     data/samples/sample_001.jpg
     data/samples/labels.csv        (filename,plate,note)
@@ -87,8 +87,8 @@ def ask(prompt: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Thu ảnh mẫu + nhãn biển số từ capture-agent.")
-    parser.add_argument("--url", default="http://localhost:8002", help="địa chỉ capture-agent")
+    parser = argparse.ArgumentParser(description="Thu ảnh mẫu + nhãn biển số từ camera-service.")
+    parser.add_argument("--url", default="http://localhost:8002", help="địa chỉ camera-service")
     parser.add_argument("--dir", default="data/samples", type=Path, help="thư mục lưu ảnh và labels.csv")
     parser.add_argument("--timeout", type=float, default=10.0, help="timeout mỗi lần chụp (giây)")
     args = parser.parse_args(argv)
@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             image_bytes = capture_frame(args.url, args.timeout)
         except (requests.RequestException, RuntimeError) as exc:
-            print(f"  Không lấy được ảnh: {exc}\n  (capture-agent đã chạy chưa? camera đã cắm chưa?)\n")
+            print(f"  Không lấy được ảnh: {exc}\n  (camera-service đã chạy chưa? camera đã cắm chưa?)\n")
             continue
 
         index = next_index(directory)

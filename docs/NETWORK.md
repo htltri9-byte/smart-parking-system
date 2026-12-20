@@ -25,7 +25,7 @@ Mỗi `/28` có 14 địa chỉ dùng được (16 địa chỉ trừ network v�
   khi huấn luyện bằng dữ liệu thật; đặt priority 60 > 40 như backend). Nó không nằm ở `net_edge`/`net_iot`.
 - `net_data` đặt `internal: true`: portal và mosquitto **không có đường** tới PostgreSQL.
   Muốn truy cập CSDL từ máy host thì dùng `docker compose exec postgres psql ...`.
-- `backend` gọi capture-agent trên máy host qua `http://host.docker.internal:8002/capture`. Docker Desktop
+- `backend` gọi camera-service trên máy host qua `http://host.docker.internal:8002/capture`. Docker Desktop
   (Windows/macOS) tự có tên này. Trên Linux, thêm `extra_hosts: ["host.docker.internal:host-gateway"]`
   cho `backend`.
 - `backend` đặt `priority` cho 4 mạng (net_edge 100 > net_iot 80 > net_ai 60 > net_data 40). Lý do: tuyến
@@ -68,7 +68,7 @@ docker compose exec backend python -c "import os, psycopg; print(psycopg.connect
 # 4) postgres không mở cổng ra host (mong đợi: connection refused)
 curl -s --max-time 3 http://localhost:5432/ || echo "5432 khong mo ra host"
 
-# 5) backend vẫn gọi được capture-agent trên máy host (cần capture-agent đang chạy ở cổng 8002)
+# 5) backend vẫn gọi được camera-service trên máy host (cần camera-service đang chạy ở cổng 8002)
 docker compose exec backend python -c "import urllib.request; print(len(urllib.request.urlopen('http://host.docker.internal:8002/capture').read()))"
 ```
 

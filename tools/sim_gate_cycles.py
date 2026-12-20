@@ -8,7 +8,7 @@ Mỗi lượt:
     4. publish parking/gate/in/passed  {"type":"vehicle_passed",...}
     5. nghỉ --gap giây rồi sang lượt kế tiếp
 
-Capture-agent dùng video làm nguồn nên ALPR chạy thật: mỗi lượt tốn đúng thời
+Camera service dùng video làm nguồn nên ALPR chạy thật: mỗi lượt tốn đúng thời
 gian capture + ALPR của backend, và backend ghi một dòng `gate_traces`.
 
 Xem kết quả:  curl 'http://localhost:8000/api/traces?limit=5'
@@ -160,7 +160,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "Giả lập N lượt xe vào cổng: event -> chờ lệnh mở -> ack sau --servo-ms -> passed."
         ),
         epilog=(
-            "Capture-agent phải đang chạy với nguồn video để ALPR chạy thật. "
+            "Camera service phải đang chạy với nguồn video để ALPR chạy thật. "
             "Mỗi lượt backend ghi một dòng gate_traces."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,

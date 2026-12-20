@@ -143,5 +143,5 @@ Ghi chú về `gate_traces`:
     không bị ảnh hưởng.
     Chế độ không debug giữ nguyên đầu ra cũ: `plate`, `confidence`, `valid`, `ms`.
 
-### Capture agent (cổng 8002, chạy trên máy host), giai đoạn 4
+### Camera service (cổng 8002, chạy trên máy host), giai đoạn 4
 - `GET /capture` trả ảnh JPEG chụp từ USB camera

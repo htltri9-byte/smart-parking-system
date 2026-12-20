@@ -10,7 +10,7 @@ Cập nhật file này sau mỗi lần nối/test để không quên trạng th�
 
 ## 1. Trạng thái thiết bị hiện tại
 
-Cập nhật lần cuối: **cả chuỗi đã chạy thông** — 4 cảm biến + 2 servo OK, capture-agent + ALPR + backend OK (event → ảnh → ALPR → mở barrier → ack → tự đóng, 721 ms). Việc kế tiếp: **đưa biển số vào khung hình camera** để ALPR đọc ra chuỗi hợp lệ, rồi tinh chỉnh `ROI`.
+Cập nhật lần cuối: **cả chuỗi đã chạy thông** — 4 cảm biến + 2 servo OK, camera-service + ALPR + backend OK (event → ảnh → ALPR → mở barrier → ack → tự đóng, 721 ms). Việc kế tiếp: **đưa biển số vào khung hình camera** để ALPR đọc ra chuỗi hợp lệ, rồi tinh chỉnh `ROI`.
 
 Trước đó: servo cổng ra (18) đã chạy lệnh `open`/`close` OK, bump + passed cổng ra (32/33, 4/5) đã nối cầu phân áp và publish đúng topic.
 
@@ -63,7 +63,7 @@ Trước đó: servo cổng ra (18) đã chạy lệnh `open`/`close` OK, bump +
 14. Nối HC-SR04 bump cổng vào 25/26 + cầu phân áp 1k/2k → **detect OK**; `SENSORS_ENABLED 1`.
 15. **Còn trôi 4 chân**: ECHO passed vào (14), TRIG+ECHO cổng ra (32/33, 4/5). Chân TRIG do firmware lái (OUTPUT) nên vô hại; chỉ 3 chân ECHO trôi (14, 33, 5) có thể sinh bản tin rác → xem ghi chú ở mục 3.
 16. Nối HC-SR04 passed cổng vào 27/14 + cầu phân áp 1k/2k (Bước C2) → điểm giữa ~3.3 V, `parking/gate/in/passed` OK. Barrier đóng ngay khi vật qua cảm biến passed (không cần chờ `GATE_OPEN_SECONDS` 5 s). **Hết trôi GPIO 14**, còn 33 và 5.
-17. Đổi mạng: laptop sang `10.248.13.67`, ESP32 `10.248.13.107` → báo `[mqtt] lỗi rc=-2` với IP cũ. Sửa `MQTT_HOST` ở cả `firmware/gates` và `firmware/slots`, nạp lại `gates` → `gate_in`+`gate_out` online lại. 19. **Camera + ALPR chạy được**: `capture-agent/app.py` mở camera 0 (1280x720, `/health` → `camera_ok:true`), `docker compose up -d alpr` healthy. Test luồng thật bằng 1 bản tin `parking/gate/in/event`: capture 32 ms → ALPR 385 ms → publish cmd 0,4 ms → ack 303 ms → **tổng 721 ms**; backend tự đóng barrier sau 5 s. Biển chưa đọc được vì camera chưa thấy biển → `data/images/` còn trống (backend chỉ lưu ảnh khi đọc được biển hợp lệ).
+17. Đổi mạng: laptop sang `10.248.13.67`, ESP32 `10.248.13.107` → báo `[mqtt] lỗi rc=-2` với IP cũ. Sửa `MQTT_HOST` ở cả `firmware/gates` và `firmware/slots`, nạp lại `gates` → `gate_in`+`gate_out` online lại. 19. **Camera + ALPR chạy được**: `camera-service/app.py` mở camera 0 (1280x720, `/health` → `camera_ok:true`), `docker compose up -d alpr` healthy. Test luồng thật bằng 1 bản tin `parking/gate/in/event`: capture 32 ms → ALPR 385 ms → publish cmd 0,4 ms → ack 303 ms → **tổng 721 ms**; backend tự đóng barrier sau 5 s. Biển chưa đọc được vì camera chưa thấy biển → `data/images/` còn trống (backend chỉ lưu ảnh khi đọc được biển hợp lệ).
 18. Nối + test 2 cảm biến cổng ra (32/33, 4/5) và test servo cổng ra (18) — **OK**. Kết quả `mosquitto_sub -t 'parking/gate/#'`: thấy đủ 4 topic `in/event`, `in/passed`, `out/event`, `out/passed`.
     Ghi chú: `out/event` trả 2–6 cm và 16–17 cm khi không có xe — nghi cảm biến chĩa vào barrier/sàn hoặc nhiễu chéo với passed cổng ra. Khi lắp mô hình phải kiểm tra lại hướng và khoảng trống ≥ 55 cm trước mặt cảm biến.
 
@@ -294,11 +294,11 @@ Test cuối: đưa tay lần lượt qua 4 cảm biến, mỗi lần chỉ đún
   Nếu sau này đổi camera/gắn ngược thì dùng `h` (lật ngang), `v` (lật dọc), `hv` (xoay 180°);
   `GET /health` trả trường `flip` để kiểm tra.
 - **Camera điện thoại (IP Webcam, 17/12/2026)**: đặt `CAMERA_SOURCE=http://19.112.78.111:8080/video`
-  (dự phòng `http://10.248.13.245:8080/video`, cổng hotspot) rồi chạy lại `capture-agent`.
+  (dự phòng `http://10.248.13.245:8080/video`, cổng hotspot) rồi chạy lại `camera-service`.
   `GET http://localhost:8002/health` → `source_kind:"stream"`, `camera_ok:true`, khung 1920x1080.
 - **Chiều ảnh điện thoại không cố định**: app IP Webcam tự xoay khung theo chiều cầm máy,
   nên mỗi lần đổi cách cầm phải xem `/capture` và chọn lại `CAMERA_FLIP`. Đã thêm `cw`/`ccw`
-  (xoay 90° theo/ngược chiều kim đồng hồ) cho `capture-agent`. Với lần chụp cuối, `hv` cho
+  (xoay 90° theo/ngược chiều kim đồng hồ) cho `camera-service`. Với lần chụp cuối, `hv` cho
   ảnh đúng chiều (biển `27-B1 / 258.88` đọc xuôi). Nên cố định điện thoại, tắt tự xoay màn hình.
 - **ALPR trên ảnh điện thoại (biển `27-B1 / 258.88`)**: đọc sai thành `25B8-82781`
   (`raw: goc:258.8827-B1`, 524 ms). Nguyên nhân: OCR ghép dòng dưới (`258.88`) trước dòng trên

@@ -68,11 +68,11 @@ Model ALPR: `models/yolov8n_edge.onnx` (12.117.766 byte, không commit; lấy b�
    bị bỏ qua để tránh đọc biển giả. Mặc định trong `.env.example` vẫn là `roi`.
 5. **Board slots chỉ có 2 cảm biến**: hai chân ECHO còn lại để hở có thể sinh số rác — kéo xuống GND qua
    điện trở trước khi chạy chung với simulator.
-6. **capture-agent không nằm trong Docker Compose**: chạy trên máy host ở cổng 8002; `preflight.py`
+6. **camera-service không nằm trong Docker Compose**: chạy trên máy host ở cổng 8002; `preflight.py`
    báo FAIL mục này nếu chưa bật.
 7. **Mạng bãi xe (VLAN/VLSM) chỉ là mô phỏng**: xem `docs/NETWORK.md`; thiết bị thật đang chung một LAN.
 8. **Windows**: file `mosquitto/config/passwd` phải thuộc uid 1883 (tạo bằng `mosquitto_passwd` với `-u 1883:1883`);
-   trên Linux thêm `extra_hosts: host.docker.internal:host-gateway` cho `backend` nếu cần gọi capture-agent.
+   trên Linux thêm `extra_hosts: host.docker.internal:host-gateway` cho `backend` nếu cần gọi camera-service.
 9. **`tools/test_gate_cmd.py`** in "đã gửi" cả khi broker từ chối kết nối (paho không báo lỗi ngay);
    kiểm tra thật bằng cách xem cổng/barrier có phản hồi không.
 10. **Dữ liệu đo cơ khí còn trống**: `results/hw_measurements.csv` mới có dòng tiêu đề; số đo phần cứng
