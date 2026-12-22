@@ -1,0 +1,16 @@
+﻿metric,device,value
+duration_s,,120.5
+total_messages,,53
+messages,gate_in,1
+drops,gate_in,0
+longest_silence_s,gate_in,120.5
+messages,gate_out,5
+drops,gate_out,0
+longest_silence_s,gate_out,76.0
+messages,slots,51
+drops,slots,0
+longest_silence_s,slots,5.2
+slot_gap_alerts,slots,0
+health_polls,backend,4
+health_errors,backend,0
+mqtt_down_s,backend,0.0
