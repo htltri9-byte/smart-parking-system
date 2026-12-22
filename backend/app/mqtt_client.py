@@ -72,9 +72,11 @@ class MqttBridge:
         self.client.loop_stop()
         self.client.disconnect()
 
-    def publish(self, topic: str, payload: dict[str, Any] | str, retain: bool = False) -> None:
+    def publish(self, topic: str, payload: dict[str, Any] | str, retain: bool = False) -> bool:
+        """Publish QoS 1; trả True khi paho nhận lệnh gửi (False khi chưa kết nối/lỗi)."""
         data = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
-        self.client.publish(f"{settings.mqtt_prefix}/{topic}", data, qos=1, retain=retain)
+        info = self.client.publish(f"{settings.mqtt_prefix}/{topic}", data, qos=1, retain=retain)
+        return info.rc == mqtt.MQTT_ERR_SUCCESS
 
     # ---- callbacks (chạy trong luồng của paho) ----
     def _on_connect(self, client, userdata, flags, reason_code, properties=None) -> None:
