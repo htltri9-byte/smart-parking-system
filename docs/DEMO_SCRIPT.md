@@ -20,15 +20,15 @@
 | ESP32 cổng ra (`gate_out`) | 1 | | [__] |
 | ESP32 khu đỗ (`slots`) | 1 | 4 cảm biến HC-SR04 | [__] |
 | Servo barrier + LCD I2C | 2 bộ | nguồn 5V riêng, mass chung | [__] |
-| Camera USB | 1 | cắm máy chạy capture-agent | [__] |
+| Camera USB | 1 | cắm máy chạy camera-service | [__] |
 | Xe mô hình / vật thay thế | [__] | biển số in rõ, kích thước **[__] cm** | [__] |
-| Laptop chạy Docker + capture-agent | 1 | đã `docker compose up -d` | [__] |
+| Laptop chạy Docker + camera-service | 1 | đã `docker compose up -d` | [__] |
 
 ### 2.2 Mạng
 
 - Toàn bộ ESP32 và laptop cùng một mạng LAN **2.4 GHz**; SSID **[__]**.
 - `MQTT_HOST` trong `firmware/*/include/config.h` = IP LAN của laptop: **[__]**.
-- Cổng cần mở: 1883 (MQTT), 8000 (backend), 8001 (ALPR), 8002 (capture-agent), 8080 (portal).
+- Cổng cần mở: 1883 (MQTT), 8000 (backend), 8001 (ALPR), 8002 (camera-service), 8080 (portal).
 - Dự phòng mạng: hotspot điện thoại, SSID **[__]**, đã lưu trên các board (nếu có).
 - Kiểm tra nhanh: `ping <IP laptop>` từ điện thoại cùng mạng.
 
@@ -45,7 +45,7 @@
 cp .env.example .env                 # nếu chưa có
 docker compose up -d --build
 docker compose ps                    # tất cả phải healthy
-python capture-agent/app.py          # cửa sổ riêng, nguồn video/camera
+python camera-service/app.py          # cửa sổ riêng, nguồn video/camera
 python tools/preflight.py            # phải PASS 6/6
 ```
 
@@ -173,7 +173,7 @@ python tools/bench_alpr.py --dir anh-mau   # độ đúng ALPR + nhầm lẫn k�
 ## 6. Checklist trước giờ demo (T-30 phút)
 
 - [ ] `docker compose ps` — cả 5 dịch vụ `healthy`.
-- [ ] `python capture-agent/app.py` — `/health` có `camera_ok: true`.
+- [ ] `python camera-service/app.py` — `/health` có `camera_ok: true`.
 - [ ] `python tools/preflight.py` — PASS 6/6 (gồm mục `detector` khớp `PLATE_DETECTOR` trong `.env`).
 - [ ] Cả 2 board đã cắm nguồn, LCD sáng, barrier đóng đúng vị trí.
 - [ ] Đã chạy thử 1 lượt xe vào + 1 lượt xe ra thành công.

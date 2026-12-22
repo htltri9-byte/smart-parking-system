@@ -1,4 +1,4 @@
-# capture-agent - chụp ảnh từ camera trên máy host
+# camera-service - chụp ảnh từ camera trên máy host
 
 Dịch vụ chạy **trên máy host, không dùng Docker** (truyền USB camera vào container trên
 Windows rất rắc rối). Nó mở camera, giữ khung hình mới nhất trong RAM và trả JPEG cho
@@ -23,6 +23,12 @@ backend qua `GET /capture` (cổng 8002) — đúng như mục 3 của [docs/CON
 | `CAPTURE_PORT` | `8002` | cổng HTTP |
 | `JPEG_QUALITY` | `85` | chất lượng JPEG (0–100) |
 | `STALE_AFTER_S` | `5` | tuổi tối đa của khung hình trước khi trả 503 |
+| `CAMERA_FLIP` | `none` | xoay/lật ảnh khi ảnh bị ngược: `h` = lật ngang (gương), `v` = lật dọc (úp ngược), `hv` = xoay 180°, `cw` = xoay 90° theo chiều kim đồng hồ, `ccw` = xoay 90° ngược chiều kim đồng hồ |
+
+Kiểm tra nhanh: mở `http://localhost:8002/capture`, nếu chữ trên biển bị ngược thì đặt
+`CAMERA_FLIP=hv` (ảnh úp ngược) hoặc `CAMERA_FLIP=h` (ảnh bị gương); nếu chữ nằm dọc
+thì đặt `CAMERA_FLIP=cw` hoặc `ccw`, rồi chạy lại service.
+`/health` có trường `flip` cho biết chế độ đang dùng.
 
 Trên Windows camera USB được mở bằng `cv2.CAP_DSHOW` (backend MSMF hay treo/khởi động chậm).
 
@@ -31,7 +37,7 @@ Trên Windows camera USB được mở bằng `cv2.CAP_DSHOW` (backend MSMF hay 
 ## Chạy trên Windows (PowerShell)
 
 ```powershell
-cd capture-agent
+cd camera-service
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -44,6 +50,12 @@ $env:CAMERA_SOURCE = "http://192.168.1.20:8080/video"; python app.py
 
 # hoặc file video để thử khi chưa có camera (tự lặp lại)
 $env:CAMERA_SOURCE = "D:\video\baixe.mp4"; python app.py
+
+# camera bị ngược ảnh: h = lật ngang, v = lật dọc, hv = xoay 180°
+$env:CAMERA_FLIP = "hv"; python app.py
+
+# ảnh bị xoay 90° (điện thoại quay dọc): cw = xoay 90° theo chiều kim đồng hồ, ccw = ngược lại
+$env:CAMERA_FLIP = "cw"; python app.py
 ```
 
 Nếu PowerShell chặn script: `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` rồi kích hoạt lại venv.
@@ -70,7 +82,7 @@ Mong đợi: `"camera_ok":true` và `frame_age_s` rất nhỏ (< 0.2).
 {"camera_ok": false, "frame_age_s": 5.42, "last_error": "không đọc được khung hình", ...}
 ```
 
-và `curl.exe -i http://localhost:8002/capture` trả `503`. Cắm lại camera thì agent tự mở lại
+và `curl.exe -i http://localhost:8002/capture` trả `503`. Cắm lại camera thì service tự mở lại
 sau ~2 giây, `camera_ok` trở về `true` — không cần khởi động lại dịch vụ.
 
 **4. Từ backend trong Docker** (dùng cho giai đoạn 4):
@@ -87,7 +99,7 @@ netsh advfirewall firewall add rule name="SmartParking capture 8002" dir=in acti
 
 ## Ghi chú
 
-- Agent bind `0.0.0.0:8002` để container gọi được qua `host.docker.internal`; gọi từ máy host vẫn dùng `localhost`.
+- Service bind `0.0.0.0:8002` để container gọi được qua `host.docker.internal`; gọi từ máy host vẫn dùng `localhost`.
 - Luồng nền đọc liên tục và **ghi đè** khung hình cũ, `CAP_PROP_BUFFERSIZE=1` → không bị trễ do buffer khi backend gọi thưa.
 - Không lưu ảnh ra đĩa; việc lưu `entry_image` là của backend (giai đoạn 4).
 - Camera phải dùng được bởi một ứng dụng tại một thời điểm: đóng Zoom/Teams/Camera trước khi chạy.

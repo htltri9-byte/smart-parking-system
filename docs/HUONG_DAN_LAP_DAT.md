@@ -258,10 +258,10 @@ tuỳ chip trên board. Kiểm tra cổng:
 py -3.12 -m platformio device list
 ```
 
-### 6.3 capture-agent (chạy ngoài Docker, trên máy host)
+### 6.3 camera-service (chạy ngoài Docker, trên máy host)
 
 ```powershell
-cd capture-agent
+cd camera-service
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -427,10 +427,10 @@ Cắm lại → `online`.
 ## 9. Camera + ALPR
 
 ```bash
-# kiểm tra agent
+# kiểm tra camera-service
 curl http://localhost:8002/health
 
-# kiểm tra container gọi được agent (bắt buộc trước khi test luồng thật)
+# kiểm tra container gọi được camera-service (bắt buộc trước khi test luồng thật)
 docker compose exec backend python -c "import urllib.request; print(len(urllib.request.urlopen('http://host.docker.internal:8002/capture').read()))"
 ```
 
@@ -456,8 +456,8 @@ Nếu `plate: null` → xem `raw`, chỉnh ROI/ánh sáng/khoảng cách.
 
 ## 10. Chạy thử end-to-end
 
-1. Đủ 5 container `healthy` + capture-agent `camera_ok: true`.
-2. `python tools/preflight.py` → phải **PASS 5/5** (containers, capture-agent, 3 thiết bị online,
+1. Đủ 5 container `healthy` + camera-service `camera_ok: true`.
+2. `python tools/preflight.py` → phải **PASS 5/5** (containers, camera-service, 3 thiết bị online,
    DB, một chu trình cổng thật qua MQTT). Đây là bước kiểm tra tổng trước khi demo.
 3. Đưa vật vào cảm biến gờ giảm tốc cổng vào → theo dõi `docker compose logs -f backend`:
 
@@ -500,7 +500,7 @@ py -3.12 tools/sim_gate_cycles.py --turns 5 --gap 8
 | LCD trắng/xanh không chữ | tương phản sai / sai địa chỉ I2C | chỉnh biến trở, thử `0x3F` |
 | LCD hiện ký tự lạ | sai dây SDA/SCL | SDA 21, SCL 22 |
 | Barrier quay ngược | góc mở/đóng ngược | đổi `BARRIER_OPEN_DEG`/`BARRIER_CLOSED_DEG` |
-| Backend log `Không lấy được ảnh` | agent tắt / firewall 8002 | chạy agent, mở rule, test mục 9 |
+| Backend log `Không lấy được ảnh` | camera-service tắt / firewall 8002 | chạy camera-service, mở rule, test mục 9 |
 | `plate: null` liên tục | ROI sai, thiếu sáng, biển nhỏ | chụp `?debug=true` xem `raw`, chỉnh ROI |
 | Portal không cập nhật | WebSocket qua nginx | `curl localhost:8080/api/health`, xem log portal |
 | `preflight.py` FAIL mục devices | board chưa online / sai `MQTT_HOST` | xem mục 8, kiểm tra retained status |

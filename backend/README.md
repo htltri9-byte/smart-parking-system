@@ -13,13 +13,13 @@ Kiểm tra: http://localhost:8000/api/health và http://localhost:8000/docs
 
 ## Phạm vi
 - Giai đoạn 1: nhận MQTT, lưu `events`, cập nhật `slots`, REST + WebSocket.
-- Giai đoạn 4 (`app/gate_flow.py`): luồng cổng — `gate/<in|out>/event` → gọi capture-agent → ALPR → mở barrier + ghi `sessions`/`plate_reads`; `gate/<in|out>/passed` → đóng barrier.
+- Giai đoạn 4 (`app/gate_flow.py`): luồng cổng — `gate/<in|out>/event` → gọi camera-service → ALPR → mở barrier + ghi `sessions`/`plate_reads`; `gate/<in|out>/passed` → đóng barrier.
 
 ### Cấu hình luồng cổng (biến môi trường)
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `CAPTURE_URL` | `http://host.docker.internal:8002/capture` | capture-agent chạy trên máy host |
+| `CAPTURE_URL` | `http://host.docker.internal:8002/capture` | camera-service chạy trên máy host |
 | `ALPR_URL` | `http://alpr:8001/recognize` | service ALPR trong Docker Compose |
 | `GATE_OPEN_SECONDS` | `5` | tự đóng barrier nếu không nhận được `passed` |
 | `GATE_COOLDOWN_SECONDS` | `5` | chống mở barrier nhiều lần cho cùng một xe |
@@ -30,7 +30,7 @@ Kiểm tra: http://localhost:8000/api/health và http://localhost:8000/docs
 
 ```bash
 docker compose up -d --build          # backend + alpr + broker + db
-python capture-agent/app.py           # chạy trên host, cổng 8002
+python camera-service/app.py           # chạy trên host, cổng 8002
 ```
 
 Giả lập xe vào (khi chưa có ESP32):
@@ -54,4 +54,4 @@ Sau khi test, xem barrier mở/đóng trên cổng MQTT:
 docker compose exec mosquitto mosquitto_sub -h localhost -u tools -P "$MQTT_PASSWORD" -t 'parking/gate/#' -v
 ```
 
-Lưu ý: capture-agent phải truy cập được từ container qua `host.docker.internal`; nếu timeout, mở firewall cổng 8002 (xem `capture-agent/README.md`).
+Lưu ý: camera-service phải truy cập được từ container qua `host.docker.internal`; nếu timeout, mở firewall cổng 8002 (xem `camera-service/README.md`).

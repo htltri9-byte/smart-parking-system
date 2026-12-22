@@ -70,7 +70,9 @@ def health(response: Response):
 @app.get("/api/slots")
 def get_slots():
     with SessionLocal() as db:
-        slots = db.scalars(select(Slot).order_by(Slot.id)).all()
+        slots = db.scalars(
+            select(Slot).where(Slot.id <= settings.num_slots).order_by(Slot.id)
+        ).all()
         return [slot_to_dict(s) for s in slots]
 
 

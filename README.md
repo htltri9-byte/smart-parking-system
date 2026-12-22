@@ -8,54 +8,93 @@ Hệ thống quản lý bãi xe thông minh: cảm biến ở gờ giảm tốc 
 
 - Xe qua gờ giảm tốc thì ESP32 báo sự kiện qua MQTT, hệ thống tự chụp ảnh và đọc biển số (YOLOv8 + OCR, mục tiêu dưới 500 ms).
 - Mở và đóng barrier bằng servo, hiển thị biển số và số ô trống lên LCD/LED.
-- Theo dõi 4 ô đỗ bằng cảm biến siêu âm HC-SR04, đẩy trạng thái lên Web Portal qua WebSocket.
+- Theo dõi 2 ô đỗ bằng cảm biến siêu âm HC-SR04 (ô 3-4 giữ trong CSDL nhưng không hiển thị), đẩy trạng thái lên Web Portal qua WebSocket.
 - Điều phối nội bộ: gợi ý khu còn chỗ, dự báo mật độ bằng mô hình học máy.
-- Toàn bộ dịch vụ đóng gói bằng Docker Compose (riêng `capture-agent` chạy ngoài Docker).
+- Toàn bộ dịch vụ đóng gói bằng Docker Compose (riêng `camera-service` chạy ngoài Docker).
 
 ## Kiến trúc
 
 ```mermaid
 flowchart LR
     subgraph Board["Mô hình bãi xe"]
-        GIN["ESP32 gates: cổng vào"]
-        GOUT["ESP32 gates: cổng ra"]
-        SLT["ESP32 khu đỗ (giả lập)"]
+        GATES["1 board ESP32 gates: cổng vào + cổng ra"]
+        SLT["ESP32 khu đỗ (slots)"]
     end
-    CAM["USB camera"] --> CAP["Capture agent (máy host)"]
-    GIN -- MQTT --> MQ[("Mosquitto")]
-    GOUT -- MQTT --> MQ
-    SLT -- MQTT --> MQ
-    MQ --> BE["FastAPI backend"]
-    BE -- "lệnh barrier, LCD" --> MQ
+    CAM["USB camera"] --> CAP["camera-service (máy host, cổng 8002)"]
+    GATES -- "MQTT: gate/in/*, gate/out/*" --> MQ[("Mosquitto")]
+    SLT -- "MQTT: slot/<n>/state" --> MQ
+    MQ -- "sự kiện, trạng thái" --> BE["FastAPI backend (cổng 8000)"]
+    BE -- "MQTT: gate/<in|out>/cmd" --> MQ
+    MQ --> BE
     BE --> DB[("PostgreSQL")]
     BE -- "GET /capture" --> CAP
-    BE -- "POST /recognize" --> ALPR["ALPR: YOLOv8 + OCR"]
-    BE -- WebSocket --> PORTAL["Web Portal"]
-    BE --> FC["Dịch vụ dự báo"]
+    BE -- "POST /recognize" --> ALPR["ALPR: YOLOv8 + OCR (cổng 8001)"]
+    BE -- WebSocket --> PORTAL["Web Portal (cổng 8080)"]
+    BE --> FC["Dịch vụ dự báo (cổng 8003)"]
 ```
 
-> `capture-agent` **không chạy trong Docker**: truyền USB camera vào container trên Windows khá rắc rối. Nó mở API `GET /capture` trả ảnh JPEG trên cổng 8002, backend gọi vào đó.
+> Một board ESP32 `firmware/gates` làm **cả hai cổng**: nó phát bản tin cho cả `gate/in/*` lẫn `gate/out/*` và giữ trạng thái của cả `gate_in` và `gate_out` (xem `docs/CONTRACT.md`).
+> `camera-service` **không chạy trong Docker**: truyền USB camera vào container trên Windows khá rắc rối. Nó mở API `GET /capture` trả ảnh JPEG trên cổng 8002, backend gọi vào đó.
 
 ### Luồng xe vào
 
 ```mermaid
 sequenceDiagram
-    participant G as ESP32 cổng vào
+    participant G as ESP32 gates (cổng vào)
     participant M as Mosquitto
     participant B as Backend
-    participant C as Capture agent
+    participant C as camera-service
     participant A as ALPR
+    participant D as PostgreSQL
     G->>M: gate/in/event (xe tới gờ giảm tốc)
     M->>B: bản tin sự kiện
     B->>C: GET /capture
     C-->>B: ảnh JPEG
     B->>A: POST /recognize
     A-->>B: biển số, độ tin cậy
-    B->>M: gate/in/cmd (open + nội dung LCD)
-    M->>G: lệnh mở barrier
-    G->>M: gate/in/passed (xe đã qua)
-    B->>M: gate/in/cmd (close)
+    alt Biển hợp lệ
+        B->>D: tạo phiên (status=inside) + plate_reads
+        B->>M: gate/in/cmd (open + nội dung LCD)
+        M->>G: lệnh mở barrier
+        G->>M: gate/in/passed (xe đã qua)
+        M->>B: bản tin passed
+        B->>M: gate/in/cmd (close)
+        M->>G: lệnh đóng barrier
+    else Không đọc được biển
+        Note over B: không tạo phiên, không mở barrier
+    end
 ```
+
+### Luồng xe ra
+
+```mermaid
+sequenceDiagram
+    participant G as ESP32 gates (cổng ra)
+    participant M as Mosquitto
+    participant B as Backend
+    participant C as camera-service
+    participant A as ALPR
+    participant D as PostgreSQL
+    G->>M: gate/out/event (xe tới gờ giảm tốc)
+    M->>B: bản tin sự kiện
+    B->>C: GET /capture
+    C-->>B: ảnh JPEG
+    B->>A: POST /recognize
+    A-->>B: biển số, độ tin cậy
+    alt Biển hợp lệ
+        B->>D: tìm phiên inside theo biển, ghi exit_time, status=exited + plate_reads
+        B->>M: gate/out/cmd (open + nội dung LCD)
+        M->>G: lệnh mở barrier
+        G->>M: gate/out/passed (xe đã qua)
+        M->>B: bản tin passed
+        B->>M: gate/out/cmd (close)
+        M->>G: lệnh đóng barrier
+    else Không đọc được biển
+        Note over B: không đóng phiên, không mở barrier
+    end
+```
+
+> Nếu không có bản tin `passed`, backend tự gửi lệnh đóng sau `GATE_OPEN_SECONDS`.
 
 ## Mô hình
 
@@ -71,9 +110,9 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 
 - **Board `gates` (1 ESP32):** đã nạp firmware `firmware/gates`, MQTT `online` cho cả `gate_in` và `gate_out`.
 - **Cổng vào:** servo barrier ✅, LCD `0x27` ✅, HC-SR04 gờ giảm tốc ✅ (đã test phát hiện).
-- **Cổng ra:** chưa đấu servo/LCD/cảm biến — `OUT_LCD_ENABLED 0`.
-- **Khu đỗ `slots`:** chưa có board → giả lập bằng `tools/sim_esp32.py` (chỉ chạy khi board thật tắt, tránh trùng topic).
-- **Còn lại:** servo + LCD cổng ra, HC-SR04 `passed` cổng vào, bump/pass cổng ra; đặt `ROI` cho ALPR.
+- **Cổng ra:** servo barrier ✅; LCD `0x3F` bỏ qua (`OUT_LCD_ENABLED 0`); HC-SR04 bump + pass ✅.
+- **Khu đỗ `slots`:** board đã nạp firmware, MQTT online; chỉ dùng 2 ô (ô 3-4 giữ trong CSDL nhưng không hiển thị); 2 cảm biến HC-SR04 cho 2 ô đã đấu (ô 3-4 không dùng cảm biến).
+- **Còn lại:** LCD cổng ra (bỏ qua); test ALPR với ảnh biển thật; đo độ trễ/tài nguyên trên phần cứng; diễn tập demo.
 
 ## Công nghệ
 
@@ -94,7 +133,7 @@ Cập nhật chi tiết trong [docs/TIEN_DO_LAP_DAT.md](docs/TIEN_DO_LAP_DAT.md)
 ├── .env.example         mẫu cấu hình (bản thật .env không được commit)
 ├── backend/             FastAPI: MQTT, REST, WebSocket, PostgreSQL
 ├── alpr/                YOLOv8 + OCR, API nhận ảnh (cổng 8001)
-├── capture-agent/       chụp ảnh từ USB camera, chạy trên máy host (cổng 8002)
+├── camera-service/       chụp ảnh từ USB camera, chạy trên máy host (cổng 8002)
 ├── forecast/            AI dự báo mật độ: Random Forest, API (cổng 8003)
 ├── portal/              Web Portal
 ├── firmware/            ESP32: gates (gộp cổng vào+ra), slots (PlatformIO)
@@ -149,7 +188,7 @@ Mọi module phải khớp [docs/CONTRACT.md](docs/CONTRACT.md) — muốn đổ
 |---|---|---|
 | Backend | 8000 | `GET /api/health`, `/api/slots`, `/api/events`, `/api/sessions`, `/api/stats`, `/api/forecast`, `WS /ws` |
 | ALPR | 8001 | `POST /recognize` → `{"plate":"29B-12345","confidence":0.91,"ms":320}` |
-| Capture | 8002 | `GET /capture` → ảnh JPEG (chạy ngoài Docker) |
+| Camera service | 8002 | `GET /capture` → ảnh JPEG (chạy ngoài Docker) |
 | Forecast | 8003 | `GET /health`, `GET /forecast?hours=6` (chỉ backend gọi; xem `forecast/README.md`) |
 
 `GET /api/stats` và `GET /api/forecast` (giai đoạn 6) đã có theo `docs/CONTRACT.md`. Dự báo hiện dùng
@@ -174,12 +213,12 @@ Chi tiết trong [AGENTS.md](AGENTS.md). Tóm tắt:
 |---|---|---|---|---|
 | 0. Khung dự án | 3 | Cấu trúc repo, AGENTS.md, CONTRACT.md, docker-compose | `docker compose up` chạy Mosquitto + PostgreSQL | ✅ |
 | 1. Backend lõi | 3 | FastAPI nhận MQTT, lưu CSDL, REST + WebSocket, simulator | Simulator gửi bản tin → dòng mới trong CSDL và qua WebSocket | ✅ |
-| 2. Firmware | 3–4 | 2 sketch ESP32: `gates` (cổng vào + ra gộp 1 board) và `slots` | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | 🟡 `gates` đã nạp & chạy: MQTT `online` cả 2 cổng, servo + LCD + HC-SR04 gờ cổng vào đã test OK; còn servo/LCD/cảm biến cổng ra, `passed` cổng vào và board `slots` (đang giả lập) |
-| 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | 🟡 đã chạy `yolo_onnx` với trọng số thật (`tools/yolo/download_weights.py`), 15/15 ảnh mẫu đúng, 55 test đạt; p50 ~1 s trên laptop này (chưa đạt 500 ms); cần ảnh biển thật của nhóm và đặt `ROI` |
-| 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | 🟡 code đã xong (`backend/app/gate_flow.py`); chưa chạy trọn luồng với camera + thiết bị thật (capture-agent chưa bật khi kiểm tra) |
+| 2. Firmware | 3–4 | 2 sketch ESP32: `gates` (cổng vào + ra gộp 1 board) và `slots` | Gửi đúng topic lên broker thật, nhận lệnh mở barrier | ✅ `gates` đã nạp & chạy: MQTT `online` cả 2 cổng, servo + LCD cổng vào + HC-SR04 OK (DETECT_ON 15 cm), servo + HC-SR04 cổng ra OK (DETECT_OFF 40 cm); LCD cổng ra bỏ qua; board `slots` nạp & online, 2 cảm biến HC-SR04 đã đấu |
+| 3. Dịch vụ ALPR | 4–5 | API nhận ảnh, YOLOv8n cắt biển, OCR, kiểm tra biển Việt Nam | Chạy trên thư mục ảnh mẫu, có script đo thời gian | ✅ YOLO auto-detect biển thật (30F-1234), valid=true, confidence 0.91–0.99, detector_used=yolo; 30 lượt live: p50 ~1398 ms, p95 ~1492 ms, tất cả valid=True |
+| 4. Luồng cổng | 5–6 | Backend điều phối: nhận `vehicle_detected` → `/capture` → ALPR → mở barrier (chỉ khi đọc được biển) → ghi phiên | Chạy trọn luồng với giả lập, rồi thiết bị thật | ✅ code đã xong; chạy trọn luồng với camera + gates board ✅ (30 lượt, tất cả valid=True); slots board online |
 | 5. Web Portal | 6–7 | Lưới ô đỗ thời gian thực, lịch sử, tìm biển số, thống kê | Portal hiển thị đúng trạng thái realtime | ✅ đã kiểm trên trình duyệt (18/12/2026): kết nối WebSocket, lưới ô đỗ, lịch sử phiên, tìm biển số, thẻ "Giờ cao điểm hôm nay" và biểu đồ dự báo 6 giờ |
-| 6. AI dự báo | 8 | Dữ liệu mô phỏng, Random Forest, API dự báo, hiện lên portal | Dự báo trả về và hiển thị được | 🟡 service `forecast` (cổng 8003, Random Forest), `GET /api/stats`, `/api/forecast` và biểu đồ portal đã chạy, 9 test đạt, MAE 0,284 ô (mô phỏng); đã thử nhánh dữ liệu thật với 229 phiên giả tạo tạm (rồi xoá), chưa có đủ phiên thật trong CSDL |
-| 7. Đo đạc | 9 | Đo độ trễ cảm biến→barrier, độ chính xác ALPR, xuất CSV | Có CSV số liệu | 🟡 `tools/measure_latency.py` (sim/live) và `tools/bench_alpr.py` đã có; cần đo trên phần cứng thật |
+| 6. AI dự báo | 8 | Dữ liệu mô phỏng, Random Forest, API dự báo, hiện lên portal | Dự báo trả về và hiển thị được | ✅ service `forecast` chạy, huấn luyện từ 443 phiên thật, 29 mẫu giờ, MAE=0.197, data_source=database, `GET /api/stats`, `/api/forecast` và biểu đồ portal OK, 9 test đạt |
+| 7. Đo đạc | 9 | Đo độ trễ cảm biến→barrier, độ chính xác ALPR, xuất CSV | Có CSV số liệu | ✅ ALPR: 30 lượt, p50 ~1398 ms, p95 ~1492 ms, tất cả valid=True; tổng latency cảm biến→barrier ~1.3–1.5 s; sim: p50 1272 ms, p95 1380 ms (8 lượt) |
 | 8. Hoàn thiện | 10 | Healthcheck, restart policy, README, kịch bản demo | Demo chạy trọn | 🟡 healthcheck + `restart: unless-stopped` cho cả 6 dịch vụ, xác thực Mosquitto, README/tài liệu và `docs/DEMO_SCRIPT.md` đã có; chưa diễn tập demo trọn với thiết bị thật |
 
 <details>

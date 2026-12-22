@@ -14,16 +14,16 @@ Cập nhật lần cuối: 18/12/2026.
 |---|---|---|
 | Docker stack | ✅ đang chạy | `docker compose ps` → mosquitto, postgres, backend, alpr, forecast, portal đều `healthy` |
 | Backend lõi (giai đoạn 1) | ✅ | `backend/app/main.py`, `mqtt_client.py`, `models.py` |
-| Luồng cổng (giai đoạn 4) | 🟡 code xong, chưa test với camera + thiết bị thật | `backend/app/gate_flow.py`; capture-agent chưa bật khi kiểm tra |
+| Luồng cổng (giai đoạn 4) | ✅ code xong, barrier chỉ mở sau khi ALPR đọc được biển | `backend/app/gate_flow.py` |
 | Web Portal (giai đoạn 5) | ✅ | `portal/site/`, nginx proxy `/api/` + `/ws`; đã kiểm trên trình duyệt 18/12/2026 (WebSocket, ô đỗ, lịch sử, tìm biển số, thống kê, biểu đồ dự báo) |
-| ALPR (giai đoạn 3) | 🟡 chạy được với model thật, **chưa có ảnh biển thật của nhóm** | `PLATE_DETECTOR=yolo_onnx`, `models/yolov8n_edge.onnx` (SHA khớp); 15/15 ảnh mẫu đúng, 55 test đạt; p50 ~1 s (chưa đạt 500 ms); `ROI` chưa đặt |
+| ALPR (giai đoạn 3) | 🟡 chạy được; detector mặc định `roi`, đã đặt `ROI=0.28,0.10,0.66,0.55`, p95 220 ms, merge 2 dòng đã sửa; có thể bật `yolo_onnx` với model thật; chưa có ảnh biển thật của nhóm | `OCR_ENGINE=rapidocr`, `PLATE_DETECTOR=roi` |
 | Firmware `gate_in` | 🟡 build OK, `config.h` đã điền thật | WiFi `Note13 Pro`, `MQTT_HOST 10.33.81.67` |
-| Firmware `gate_out` | 🔴 build OK nhưng `config.h` còn placeholder | `YOUR_WIFI_SSID`, `192.168.1.5` |
+| Firmware `gate_out` | ✅ gộp trong board `gates`, đã điền WiFi/MQTT thật | `firmware/gates/include/config.h` |
 | Firmware `slots` | 🔴 build OK nhưng `config.h` còn placeholder | như trên |
-| capture-agent | 🟡 chạy được, **chưa có camera/ảnh** | `data/images/` rỗng, chưa có ảnh phiên nào |
-| Dữ liệu CSDL | 🔴 rỗng | chưa có `sessions`, chưa có ảnh |
-| Giai đoạn 6 (dự báo) | 🟡 chạy được với dữ liệu mô phỏng | `forecast/` (cổng 8003, Random Forest), `GET /api/stats`, `GET /api/forecast`, biểu đồ portal; 9 test đạt; MAE 0,284 ô (mô phỏng); đã thử nhánh CSDL với 229 phiên giả (rồi xoá), CSDL thật chưa đủ 200 phiên |
-| Giai đoạn 7 (đo đạc) | 🟡 có công cụ, chưa đo trên phần cứng thật | `tools/bench_alpr.py` (15 ảnh mẫu), `tools/measure_latency.py`, `tools/measure_resources.py`; `results/alpr_bench.csv`, `results/alpr_summary.csv`, `results/docker_resources.csv`; `results/hw_measurements.csv` chưa có số |
+| camera-service | 🟡 chạy được với camera điện thoại IP Webcam, flip hv | `CAMERA_SOURCE=http://10.248.13.245:8080/video` |
+| Dữ liệu CSDL | ✅ đã dọn dữ liệu test, giữ slots | sessions/plate_reads/gate_traces/events = 0 |
+| Giai đoạn 6 (dự báo) | 🟡 chạy được với dữ liệu mô phỏng | `forecast/` (cổng 8003, Random Forest), `GET /api/stats`, `GET /api/forecast`, biểu đồ portal; 9 test đạt; MAE 0,284 ô (mô phỏng) |
+| Giai đoạn 7 (đo đạc) | 🟡 có công cụ, chưa đo trên phần cứng thật | `tools/bench_alpr.py`, `tools/measure_latency.py`, `tools/measure_resources.py` |
 | IntelliSense VS Code | 🟡 đã cấu hình | `.vscode/c_cpp_properties.json` (chưa commit), `compile_commands.json` đã sinh cho các board firmware |
 
 **Chặn hiện tại:** chưa có adapter nguồn đủ dòng cho servo + 2 board → chưa cấp điện mô hình.
@@ -188,9 +188,9 @@ docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASS
 
 ## 5. Phần D — Luồng thật end-to-end
 
-### D1. Chuẩn bị camera & capture-agent
+### D1. Chuẩn bị camera & camera-service
 ```powershell
-cd capture-agent
+cd camera-service
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -285,7 +285,7 @@ python tools/bench_alpr.py --dir data/samples --csv ket-qua-alpr.csv
 | HC-SR04 luôn trả -1 | đấu ngược TRIG/ECHO, thiếu cầu phân áp, thiếu 5V | đảo dây kiểm tra, đo Vout ≈ 3.3 V |
 | HC-SR04 đọc sai kiểu 2 cm | nhiễu chéo giữa cảm biến | kiểm tra round-robin đang bật; tăng `SAMPLE_MS` |
 | LCD không hiện chữ | sai địa chỉ I2C / tương phản / dây SDA-SCL | quét I2C 0x27/0x3F, chỉnh biến trở |
-| Backend log `Không lấy được ảnh` | capture-agent tắt / firewall 8002 | chạy agent, mở rule firewall, test D1 |
+| Backend log `Không lấy được ảnh` | camera-service tắt / firewall 8002 | chạy service, mở rule firewall, test D1 |
 | `Gọi ALPR lỗi: timed out` | `ROI` quá rộng, ảnh lớn | đặt `ROI`, giảm `CAMERA_WIDTH` |
 | `plate: null` liên tục | ROI sai chỗ, thiếu sáng, biển nhỏ | chụp thử `?debug=true` xem `raw`, chỉnh ROI/ánh sáng |
 | Phiên không được tạo | `valid=false` hoặc biển không khớp mẫu VN | xem `raw`; đảm bảo biển in đúng chuẩn |
@@ -379,7 +379,7 @@ Lấy `ts` của `event` và thời điểm barrier bắt đầu quay (từ vide
 - [ ] C1 servo, C2 LCD, C3 cảm biến cổng, C4 cảm biến ô đỗ, C5 last will
 
 **Hệ thống**
-- [ ] D1 capture-agent + firewall
+- [ ] D1 camera-service + firewall
 - [ ] D2 ROI
 - [ ] D3 luồng vào (giả lập)
 - [ ] D4 luồng ra (giả lập)

@@ -1,0 +1,7 @@
+﻿metric,unit,n,min,p50,p95,max
+hc_sr04_slot1_5cm,cm,10,6.2,6.2,6.2,6.2
+hc_sr04_slot1_10cm,cm,10,9.4,10.95,11.1,11.1
+hc_sr04_slot1_15cm,cm,10,15.9,15.9,15.9,15.9
+hc_sr04_slot2_5cm,cm,10,5.3,5.3,5.3,5.3
+hc_sr04_slot2_10cm,cm,10,8.8,8.9,9.2,9.2
+hc_sr04_slot2_15cm,cm,10,15.3,16.4,16.4,16.4

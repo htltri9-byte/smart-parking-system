@@ -40,7 +40,7 @@ qua nginx. Nếu thật sự cần chạy tĩnh, sửa `API_BASE`/`WS_URL` trong
 
    Trên portal, thẻ ô 1..4 đổi "Có xe"/"Trống" mà không cần tải lại trang.
 
-3. Tạo phiên để thấy lịch sử (nếu capture-agent đang chạy):
+3. Tạo phiên để thấy lịch sử (nếu camera-service đang chạy):
 
    ```bash
    docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASSWORD" \

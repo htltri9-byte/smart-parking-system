@@ -44,12 +44,14 @@ SlotState slots[SLOT_COUNT] = {
     {false, 0.0f, false}, {false, 0.0f, false}, {false, 0.0f, false}, {false, 0.0f, false}};
 
 String topicStatus;
+String activeSsid; // SSID thực sự được chọn sau khi quét mạng
 
 bool ntpSynced = false;
 int nextSlot = 0; // round-robin
 unsigned long lastSampleMs = 0;
 unsigned long lastHeartbeatMs = 0;
 unsigned long lastNetAttemptMs = 0;
+unsigned long lastScanMs = 0;
 unsigned long lastNtpCheckMs = 0;
 
 // ---- thời gian ----
@@ -141,13 +143,21 @@ void connectMqtt() {
   }
 }
 
+String resolveWifiSsid(); // định nghĩa ở phần WiFi bên dưới
+
 void maintainNetwork(unsigned long now) {
   if (WiFi.status() != WL_CONNECTED) {
     if (now - lastNetAttemptMs >= 10000UL) {
       lastNetAttemptMs = now;
       Serial.println("[wifi] mất kết nối, thử lại");
+      // Hotspot có thể đã bật lại với hậu tố khác (66 -> 67): quét lại định kỳ.
+      if (activeSsid.length() == 0 || now - lastScanMs >= 30000UL) {
+        lastScanMs = now;
+        activeSsid = resolveWifiSsid();
+        Serial.printf("[wifi] quét lại, dùng SSID: %s\n", activeSsid.c_str());
+      }
       WiFi.disconnect();
-      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+      WiFi.begin(activeSsid.c_str(), WIFI_PASSWORD);
     }
     return;
   }
@@ -182,10 +192,42 @@ void pollSlot(int index) {
 }
 
 // ---- WiFi ----
+// Hotspot điện thoại tự thêm 2 số vào cuối tên (vd "Note13 Pro 67").
+// Quét mạng: ưu tiên tên trùng khít WIFI_SSID, sau đó tên bắt đầu bằng WIFI_SSID.
+String resolveWifiSsid() {
+  String prefix = String(WIFI_SSID);
+  int count = WiFi.scanNetworks();
+  String exact;
+  String prefixed;
+  for (int i = 0; i < count; ++i) {
+    String name = WiFi.SSID(i);
+    if (name == prefix) {
+      exact = name;
+      break;
+    }
+    if (prefixed.length() == 0 && name.startsWith(prefix)) {
+      prefixed = name;
+    }
+  }
+  WiFi.scanDelete();
+  if (exact.length() > 0) {
+    Serial.printf("[wifi] thấy SSID %s\n", exact.c_str());
+    return exact;
+  }
+  if (prefixed.length() > 0) {
+    Serial.printf("[wifi] thấy SSID %s (khớp tiền tố)\n", prefixed.c_str());
+    return prefixed;
+  }
+  Serial.printf("[wifi] không thấy mạng nào khớp \"%s\", thử nguyên tên\n", prefix.c_str());
+  return prefix;
+}
+
 void setupWifi() {
-  Serial.printf("[wifi] kết nối %s", WIFI_SSID);
   WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.printf("[wifi] tìm mạng bắt đầu bằng \"%s\"...\n", WIFI_SSID);
+  activeSsid = resolveWifiSsid();
+  Serial.printf("[wifi] kết nối %s", activeSsid.c_str());
+  WiFi.begin(activeSsid.c_str(), WIFI_PASSWORD);
   for (int i = 0; i < 75 && WiFi.status() != WL_CONNECTED; ++i) {
     delay(200);
     Serial.print(".");

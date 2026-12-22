@@ -202,7 +202,8 @@ def measure(args: argparse.Namespace, client: mqtt.Client, inbox: Inbox, turns: 
 
     try:
         while turns <= 0 or len(all_turns) < turns:
-            inbox.clear()  # tránh ghép open/ack của lượt trước vào lượt này
+            if args.mode == "sim":
+                inbox.clear()  # tránh ghép open/ack của lượt trước vào lượt này (chỉ sim)
 
             if args.mode == "sim":
                 started_at = datetime.now().isoformat(timespec="milliseconds")
@@ -241,6 +242,8 @@ def measure(args: argparse.Namespace, client: mqtt.Client, inbox: Inbox, turns: 
 
             all_turns.append(turn)
             print_turn(turn)
+
+            inbox.clear()  # dọn sau khi ghi nhận, tránh lẫn lượt sau (live + sim)
 
             if args.mode == "sim":
                 # Xác nhận xe đã qua để backend đóng barrier ngay (giống cảm biến sau barrier).

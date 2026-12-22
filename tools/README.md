@@ -14,15 +14,47 @@ Windows PowerShell: chạy `$env:PYTHONUTF8="1"` trước khi chạy các script
 | `measure_latency.py` | Đo độ trễ cảm biến → lệnh mở barrier, xuất CSV (giai đoạn 7) |
 | `bench_alpr.py` | Đo độ đúng và p50/p95 của dịch vụ ALPR trên thư mục ảnh có nhãn |
 | `fetch_alpr_samples.py` | Tải lại ảnh mẫu ALPR theo `labels.csv` (ảnh không commit vào git) |
-| `collect_samples.py` | Chụp ảnh mẫu từ capture-agent và ghi nhãn biển số |
-| `sim_esp32.py` | Giả lập 3 ESP32 (cổng vào, cổng ra, khu đỗ) qua MQTT |
+| `collect_samples.py` | Chụp ảnh mẫu từ camera-service và ghi nhãn biển số |
+| `sim_esp32.py` | Giả lập 3 ESP32 (cổng vào, cổng ra, khu đỗ) qua MQTT; `--slots-only --slots 3,4` để chỉ giả lập ô chưa có cảm biến |
 | `sim_gate_cycles.py` | Giả lập N lượt xe vào cổng, có ack servo, sinh dòng `gate_traces` |
 | `export_latency.py` | Tổng hợp `gate_traces` thành p50/p95/TB/max, in markdown + ghi CSV |
 | `soak_monitor.py` | Theo dõi soak test: online/offline, im lặng ô đỗ, MQTT của backend |
 | `chaos_test.py` | Chaos test compose: stop/start từng dịch vụ, đo thời gian healthy, kiểm tra luồng cổng |
 | `preflight.py` | Kiểm tra trước buổi demo: container healthy, camera, 3 thiết bị online, DB, một chu trình cổng, detector ALPR |
+| `set_mqtt_host.py` | Dò IP WiFi của laptop và sửa `MQTT_HOST` trong `config.h` của board `gates` + `slots` |
+| `set_camera_host.py` | Dò IP điện thoại chạy IP Webcam (quét cổng 8080) và in lệnh chạy `camera-service`; có thể ghi file chạy nhanh hoặc tự chạy |
 | `summarize_hw.py` | Tổng hợp số đo phần cứng trong `results/hw_measurements.csv` (n, min, p50, p95, max) |
 | `measure_resources.py` | Đo CPU/RAM từng container Docker, ghi nối vào `results/docker_resources.csv` |
+
+## set_mqtt_host.py - sửa MQTT_HOST theo IP laptop
+
+Hotspot điện thoại cấp dải IP mới mỗi lần bật, nên IP laptop thay đổi. Board nối Mosquitto
+theo `MQTT_HOST` trong `firmware/*/include/config.h`, vì vậy phải sửa và nạp lại.
+
+```bash
+python tools/set_mqtt_host.py                # dò IP, sửa 2 config.h, hỏi có nạp board không
+python tools/set_mqtt_host.py --dry-run      # chỉ in ra, không ghi
+python tools/set_mqtt_host.py --host 10.5.0.2  # ép IP
+python tools/set_mqtt_host.py --yes          # không hỏi, nạp cả 2 board
+python tools/set_mqtt_host.py --only gates   # chỉ board gates
+```
+
+- Đọc `ipconfig`, bỏ qua adapter ảo (Docker/WSL/Hyper-V/VirtualBox) và địa chỉ
+  `169.254.x` (chưa có mạng). Ưu tiên adapter có default gateway.
+- Nhiều IP cùng dùng được thì hỏi chọn số; một IP thì tự chọn.
+- Không adapter nào có gateway thì in cảnh báo: hotspot có thể đang tắt.
+- Chỉ sửa dòng `#define MQTT_HOST`, giữ nguyên CRLF và các dòng khác.
+- Chỉ nạp board khi file có thay đổi; cần đóng Serial Monitor trước (cổng COM bận).
+- Chỉ dùng thư viện chuẩn, không cần `pip install`.
+- Mã thoát: `1` khi không dò được IP hoặc thiếu `config.h`.
+
+## set_camera_host.py - dò IP điện thoại chạy IP Webcam
+
+```bash
+python tools/set_camera_host.py               # quét subnet, in lệnh chạy camera-service
+python tools/set_camera_host.py --run         # tự chạy camera-service sau khi dò
+python tools/set_camera_host.py --write-run   # ghi run_camera_service.cmd
+```
 
 ## measure_resources.py - đo CPU/RAM container Docker
 
@@ -94,7 +126,7 @@ Bỏ 2 lượt đầu (làm nóng: model ALPR, kết nối DB, driver camera cò
 ### Script đo được gì
 
 - Độ trễ đầu-cuối phía phần mềm: broker → backend (`gate_flow.py`) → REST `/capture`
-  (capture-agent) → REST `/recognize` (ALPR) → ghi `sessions`/`plate_reads` → publish
+  (camera-service) → REST `/recognize` (ALPR) → ghi `sessions`/`plate_reads` → publish
   `gate/in/cmd open` → về tới script.
 - p50/p95/trung bình/lớn nhất trên N lượt, kèm từng lượt trong CSV để vẽ biểu đồ.
 - Chế độ `live` đo đúng luồng thật với cảm biến, kể cả khi backend đang chạy ALPR thật.
@@ -112,9 +144,9 @@ Bỏ 2 lượt đầu (làm nóng: model ALPR, kết nối DB, driver camera cò
 - **Chưa có topic ack trong hợp đồng**, nên cột `ms_to_ack` để trống. Muốn đo thêm thì
   tự thêm `--ack-topic <topic>`; khi đó script ghi chú `không nhận ack` cho lượt không có
   bản tin xác nhận.
-- **Số đo phụ thuộc dịch vụ phụ.** Nếu capture-agent hoặc ALPR tắt, backend vẫn mở barrier
+- **Số đo phụ thuộc dịch vụ phụ.** Nếu camera-service hoặc ALPR tắt, backend vẫn mở barrier
   theo nhánh "không đọc được biển", nên số đo là nhánh nhanh và không đại diện luồng ALPR
-  đầy đủ. Muốn số đo thật, chạy đủ `capture-agent` + service `alpr` trước.
+  đầy đủ. Muốn số đo thật, chạy đủ `camera-service` + service `alpr` trước.
 - **Không kiểm tra barrier đang mở sẵn.** Backend vẫn publish `open` khi barrier đã mở, nên
   lượt đó vẫn có số đo dù không có chuyển động thật.
 - **Không đo tải đồng thời.** Mỗi lượt đo tuần tự; muốn đo khi nhiều xe cùng lúc phải tự
@@ -131,7 +163,7 @@ Mỗi lượt script: publish `gate/in/event` → chờ `gate/in/cmd` (`barrier=
 `--servo-ms` (giả lập servo quay) → publish `gate/in/ack` (`barrier_opened`) → publish
 `gate/in/passed`.
 
-- Cần backend + Mosquitto đang chạy và **capture-agent đang chạy với nguồn video**
+- Cần backend + Mosquitto đang chạy và **camera-service đang chạy với nguồn video**
   (`CAMERA_SOURCE=<file.mp4>`) để ALPR chạy thật. Mỗi lượt backend ghi một dòng `gate_traces`.
 - `--gap` phải lớn hơn `GATE_COOLDOWN_SECONDS` (mặc định 5 s), nếu không backend bỏ qua lượt.
 - Lượt đầu tiên không nhận được lệnh mở barrier thì script dừng với mã 1 (backend/broker chưa đúng);
@@ -239,11 +271,11 @@ python tools/preflight.py
 python tools/preflight.py --url http://localhost:8000 --capture-url http://localhost:8002
 ```
 
-Chạy sau khi `docker compose up -d` và `python capture-agent/app.py`; in PASS/FAIL cho 6 mục:
+Chạy sau khi `docker compose up -d` và `python camera-service/app.py`; in PASS/FAIL cho 6 mục:
 
 1. **containers** - `docker compose ps` + `docker inspect` cho `mosquitto`, `postgres`,
    `backend`, `alpr`, `portal`: mọi dịch vụ phải `healthy` (hoặc `running` nếu không có healthcheck).
-2. **capture-agent** - `GET /health`: `camera_ok` phải `true`; in kèm `frame_age_s`, nguồn ảnh
+2. **camera-service** - `GET /health`: `camera_ok` phải `true`; in kèm `frame_age_s`, nguồn ảnh
    và `last_error` khi hỏng.
 3. **devices** - đọc bản tin **retained** `parking/device/<id>/status` cho `gate_in`,
    `gate_out`, `slots`: thiếu status hoặc status `offline` là FAIL. Chờ tối đa
@@ -260,7 +292,7 @@ Chạy sau khi `docker compose up -d` và `python capture-agent/app.py`; in PASS
    thì chỉ in thông tin, không FAIL. Đổi địa chỉ bằng `--alpr-url`.
 
 - Mã thoát `1` nếu có mục FAIL, `0` khi tất cả PASS - dùng được trong CI hoặc trước giờ demo.
-- Mỗi mục FAIL in thêm dòng gợi ý xử lý nhanh (bật lại compose, chạy capture-agent, xem log backend...).
+- Mỗi mục FAIL in thêm dòng gợi ý xử lý nhanh (bật lại compose, chạy camera-service, xem log backend...).
 - Một mục lỗi không làm dừng các mục còn lại: luôn in đủ 6 dòng để biết phải sửa gì.
 - Chu trình thử tạo một phiên thật trong DB (và một dòng `gate_traces`); chạy trước khi lấy
   số liệu chính thức để lượt này không lẫn vào thống kê.
