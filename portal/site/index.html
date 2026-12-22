@@ -40,6 +40,18 @@
         </article>
       </section>
 
+      <section class="panel" aria-label="Điều khiển barrier">
+        <div class="panel-head">
+          <h2>Điều khiển barrier (cổng vào)</h2>
+          <span class="panel-note">Lệnh gửi qua MQTT tới ESP32 cổng vào</span>
+        </div>
+        <div class="gate-actions">
+          <button id="gateOpen" class="btn btn-open" type="button">Mở barrier</button>
+          <button id="gateClose" class="btn btn-close" type="button">Đóng barrier</button>
+        </div>
+        <p id="gateStatus" class="gate-status" role="status" aria-live="polite">Chưa gửi lệnh nào.</p>
+      </section>
+
       <section class="panel">
         <div class="panel-head">
           <h2>Trạng thái ô đỗ</h2>

@@ -32,7 +32,9 @@ Ghi chú về `.../ack` (thêm ở giai đoạn 7, **không thay đổi topic c�
   không gửi ngay lúc nhận lệnh. Nhờ vậy đo được độ trễ từ `cmd` đến lúc barrier mở xong.
 - `ack` **không thay thế** `passed`: `passed` là cảm biến sau barrier báo xe đã đi qua,
   `ack` là phản hồi của chính barrier.
-- Backend có thể bỏ qua topic này; chưa có endpoint/CSDL nào phụ thuộc vào nó.
+- Backend lưu bản tin vào `events`, ghép vào `gate_traces` và đẩy qua `WS /ws` dạng
+  `{"type":"event","topic":"parking/gate/in/ack","payload":{...}}`. Portal dùng bản tin này
+  để hiển thị trạng thái phản hồi cho lệnh điều khiển thủ công (`POST /api/gate/{gate}/barrier`).
 
 ## 2. Bảng CSDL (PostgreSQL)
 
@@ -67,6 +69,7 @@ Ghi chú về `gate_traces`:
 - `GET /api/events?limit=50` trả các sự kiện gần nhất
 - `GET /api/sessions?limit=50` trả các phiên gửi xe gần nhất
 - `WS /ws` đẩy JSON: `{"type":"slot_update","slot":{...}}`, `{"type":"event","topic":"...","payload":{...}}`
+  (bản tin `parking/gate/<in|out>/ack` cũng được đẩy dạng `event` như mọi bản tin MQTT khác).
 - `GET /api/traces?limit=100` trả các lượt gần nhất, mỗi dòng kèm chặng tính sẵn:
   ```json
   {"id":1,"gate":"in","session_id":3,"t_event_recv":"...","t_capture_done":"...",
@@ -106,6 +109,28 @@ Ghi chú về `gate_traces`:
     `predicted_free` không âm. `items` bắt đầu từ giờ tròn kế tiếp, mỗi giờ một phần tử.
   - `data_source`: `simulated` (dữ liệu mô phỏng) hoặc `database` (đủ phiên thật trong CSDL).
   - Service forecast lỗi/không tải được model → HTTP **503** `{"status":"error","detail":"..."}`.
+- `POST /api/gate/{gate}/barrier` (điều khiển barrier thủ công từ portal, thêm 22/12/2026):
+  - `gate`: `in` hoặc `out`; giá trị khác → HTTP **422**.
+  - Body JSON: `{"action":"open"}` hoặc `{"action":"close"}`; thiếu/sai → HTTP **422**.
+  - Backend publish MQTT `parking/gate/<gate>/cmd` với payload `{"barrier":"<action>"}` (đúng
+    topic và payload ở mục 1; **không** gửi trường `lcd`, firmware giữ nguyên nội dung LCD hiện tại).
+  - Trả HTTP **202**:
+    ```json
+    {"status":"published","gate":"in","action":"open","topic":"parking/gate/in/cmd",
+     "published_at":"2026-12-22T08:00:00+00:00"}
+    ```
+  - MQTT chưa kết nối hoặc publish lỗi → HTTP **503** `{"detail":"..."}` (cùng dạng lỗi với
+    các endpoint khác của backend).
+  - Lệnh thủ công chỉ publish MQTT: **không** đặt hẹn giờ tự đóng mới và không hủy hẹn giờ
+    tự đóng của lượt xe đang chạy (nếu có). Barrier đóng khi bấm `close`, khi cảm biến `passed`
+    báo, hoặc theo hẹn giờ tự đóng của lượt xe đang chạy.
+  - Trạng thái phản hồi: ESP32 gửi `parking/gate/<gate>/ack` như mục 1; backend đẩy bản tin này
+    qua `WS /ws` (dạng `event`, không thêm kiểu bản tin WebSocket mới). Portal (hiện chỉ gắn với
+    cổng vào) chờ `ack` khớp lệnh vừa gửi tối đa 8 giây, quá thời gian thì báo không nhận được
+    phản hồi; `ack` đến muộn hơn, hoặc đến khi không có lệnh chờ, vẫn cập nhật dòng trạng thái
+    thành báo cáo gần nhất của barrier. Backend không lưu trạng thái lệnh thủ công (bản tin
+    `cmd`/`ack` vẫn nằm trong `events` như mọi bản tin MQTT) và chưa có endpoint đọc lại trạng
+    thái barrier.
 
 ### Forecast (cổng 8003), giai đoạn 6
 - Chỉ `backend` gọi (mạng `net_ai`); forecast đọc bảng `sessions` trong `net_data` khi huấn luyện bằng dữ liệu thật.

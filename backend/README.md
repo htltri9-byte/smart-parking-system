@@ -41,6 +41,22 @@ docker compose exec mosquitto mosquitto_pub -h localhost -u tools -P "$MQTT_PASS
 curl http://localhost:8000/api/sessions      # có phiên status=inside nếu đọc được biển
 ```
 
+Điều khiển barrier thủ công từ portal (hoặc curl):
+
+```bash
+curl -X POST http://localhost:8000/api/gate/in/barrier \
+  -H "Content-Type: application/json" -d '{"action":"open"}'
+curl -X POST http://localhost:8000/api/gate/in/barrier \
+  -H "Content-Type: application/json" -d '{"action":"close"}'
+```
+
+Mong đợi: HTTP **202** `{"status":"published","gate":"in","action":"open","topic":"parking/gate/in/cmd","published_at":"..."}`.
+`gate` nhận `in`/`out`, `action` chỉ `open`/`close` (sai → 422). MQTT chưa kết nối → 503.
+Backend publish `parking/gate/in/cmd` với payload `{"barrier":"open"}` (không gửi `lcd`).
+Xem lệnh trên broker bằng `mosquitto_sub -t 'parking/gate/#' -v`. Khi servo quay xong, ESP32 gửi
+`parking/gate/in/ack`; backend đẩy bản tin này lên `/ws` để portal báo "Barrier báo đã mở/đã đóng".
+Lệnh thủ công **không** đặt hẹn giờ tự đóng. Chưa kiểm tra với phần cứng thật.
+
 Thống kê hôm nay và dự báo (giai đoạn 6, backend gọi service `forecast` ở cổng 8003):
 
 ```bash

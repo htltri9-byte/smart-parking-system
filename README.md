@@ -9,6 +9,7 @@ Hệ thống quản lý bãi xe thông minh: cảm biến ở gờ giảm tốc 
 - Xe qua gờ giảm tốc thì ESP32 báo sự kiện qua MQTT, hệ thống tự chụp ảnh và đọc biển số (YOLOv8 + OCR, mục tiêu dưới 500 ms).
 - Mở và đóng barrier bằng servo, hiển thị biển số và số ô trống lên LCD/LED.
 - Theo dõi 2 ô đỗ bằng cảm biến siêu âm HC-SR04 (ô 3-4 giữ trong CSDL nhưng không hiển thị), đẩy trạng thái lên Web Portal qua WebSocket.
+- Điều khiển barrier cổng vào từ Web Portal (2 nút Mở/Đóng, gửi lệnh MQTT, hiển thị phản hồi từ barrier).
 - Điều phối nội bộ: gợi ý khu còn chỗ, dự báo mật độ bằng mô hình học máy.
 - Toàn bộ dịch vụ đóng gói bằng Docker Compose (riêng `camera-service` chạy ngoài Docker).
 
@@ -186,7 +187,7 @@ Mọi module phải khớp [docs/CONTRACT.md](docs/CONTRACT.md) — muốn đổ
 
 | Dịch vụ | Cổng | Endpoint |
 |---|---|---|
-| Backend | 8000 | `GET /api/health`, `/api/slots`, `/api/events`, `/api/sessions`, `/api/stats`, `/api/forecast`, `WS /ws` |
+| Backend | 8000 | `GET /api/health`, `/api/slots`, `/api/events`, `/api/sessions`, `/api/stats`, `/api/forecast`, `POST /api/gate/{gate}/barrier`, `WS /ws` |
 | ALPR | 8001 | `POST /recognize` → `{"plate":"29B-12345","confidence":0.91,"ms":320}` |
 | Camera service | 8002 | `GET /capture` → ảnh JPEG (chạy ngoài Docker) |
 | Forecast | 8003 | `GET /health`, `GET /forecast?hours=6` (chỉ backend gọi; xem `forecast/README.md`) |

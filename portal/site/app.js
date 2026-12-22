@@ -15,6 +15,10 @@ const state = {
   forecast: null,
 };
 
+// Trạng thái nút điều khiển barrier cổng vào.
+const GATE_ACK_TIMEOUT_MS = 8000;
+const gateControl = { pending: null, timer: null };
+
 const el = {
   slotGrid: document.getElementById("slotGrid"),
   slotsEmpty: document.getElementById("slotsEmpty"),
@@ -33,6 +37,9 @@ const el = {
   forecastEmpty: document.getElementById("forecastEmpty"),
   forecastSource: document.getElementById("forecastSource"),
   forecastNote: document.getElementById("forecastNote"),
+  gateOpen: document.getElementById("gateOpen"),
+  gateClose: document.getElementById("gateClose"),
+  gateStatus: document.getElementById("gateStatus"),
   lastUpdate: document.getElementById("lastUpdate"),
 };
 
@@ -249,6 +256,82 @@ function scheduleForecastRefresh() {
   }, 3000);
 }
 
+// ---- điều khiển barrier cổng vào ----
+function setGateStatus(text, kind) {
+  el.gateStatus.textContent = text;
+  el.gateStatus.className = `gate-status ${kind}`;
+}
+
+function setGateBusy(busy) {
+  el.gateOpen.disabled = busy;
+  el.gateClose.disabled = busy;
+}
+
+function resetGateState() {
+  if (gateControl.timer) {
+    clearTimeout(gateControl.timer);
+    gateControl.timer = null;
+  }
+  gateControl.pending = null;
+  setGateBusy(false);
+}
+
+async function sendBarrier(action) {
+  if (gateControl.pending) return;
+  const label = action === "open" ? "mở" : "đóng";
+  gateControl.pending = action;
+  setGateBusy(true);
+  setGateStatus(`Đang gửi lệnh ${label} barrier…`, "pending");
+
+  let res;
+  let body = null;
+  try {
+    res = await fetch(`${API_BASE}/api/gate/in/barrier`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    body = await res.json().catch(() => null); // body không phải JSON
+  } catch (err) {
+    console.error("Không gọi được /api/gate/in/barrier", err);
+    if (gateControl.pending === action) {
+      resetGateState();
+      setGateStatus("Không gọi được backend.", "error");
+    }
+    return;
+  }
+
+  if (gateControl.pending !== action) return; // ack đã về trước khi HTTP trả lời
+
+  if (!res.ok) {
+    resetGateState();
+    const detail = body && typeof body.detail === "string" ? body.detail : `HTTP ${res.status}`;
+    setGateStatus(`Không gửi được lệnh: ${detail}`, "error");
+    return;
+  }
+
+  setGateStatus(`Đã gửi lệnh ${label} — chờ barrier phản hồi…`, "pending");
+  gateControl.timer = setTimeout(() => {
+    if (gateControl.pending !== action) return;
+    resetGateState();
+    setGateStatus(
+      `Không nhận được phản hồi từ barrier sau ${GATE_ACK_TIMEOUT_MS / 1000} giây (kiểm tra ESP32 và kết nối MQTT).`,
+      "error"
+    );
+  }, GATE_ACK_TIMEOUT_MS);
+}
+
+function onGateAck(type) {
+  if (type !== "barrier_opened" && type !== "barrier_closed") return;
+  const expected = gateControl.pending === "open" ? "barrier_opened" : "barrier_closed";
+  if (gateControl.pending && type !== expected) return; // ack của lượt khác: vẫn chờ lệnh vừa gửi
+
+  resetGateState();
+  const stateText = type === "barrier_opened" ? "đã mở" : "đã đóng";
+  const time = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+  setGateStatus(`Barrier báo ${stateText} lúc ${time}.`, "ok");
+}
+
 // ---- WebSocket ----
 function setConn(status, text) {
   el.connDot.className = `dot ${status}`;
@@ -267,6 +350,10 @@ function handleMessage(message) {
 
   if (message.type === "event") {
     const topic = message.topic || "";
+    if (/\/gate\/in\/ack$/.test(topic)) {
+      onGateAck(message.payload && message.payload.type);
+      return;
+    }
     if (/\/gate\/(in|out)\/(event|passed)$/.test(topic)) {
       scheduleSessionRefresh();
       scheduleForecastRefresh();
@@ -321,6 +408,9 @@ el.plateSearch.addEventListener("input", (event) => {
   state.filter = event.target.value;
   renderSessions();
 });
+
+el.gateOpen.addEventListener("click", () => sendBarrier("open"));
+el.gateClose.addEventListener("click", () => sendBarrier("close"));
 
 loadSlots();
 loadSessions();

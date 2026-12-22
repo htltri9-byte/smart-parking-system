@@ -7,9 +7,11 @@ import urllib.request
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
+from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
 from .config import settings
@@ -177,6 +179,34 @@ def get_forecast(hours: int = Query(6, ge=1, le=24)):
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         log.warning("Gọi service forecast lỗi: %s", exc)
         raise HTTPException(status_code=503, detail="Service forecast không sẵn sàng") from exc
+
+
+class BarrierCommand(BaseModel):
+    """Body của POST /api/gate/{gate}/barrier (docs/CONTRACT.md mục 3)."""
+
+    action: Literal["open", "close"]
+
+
+@app.post("/api/gate/{gate}/barrier", status_code=202)
+def control_barrier(gate: Literal["in", "out"], command: BarrierCommand):
+    """Điều khiển barrier thủ công từ portal: publish MQTT `gate/<gate>/cmd`.
+
+    Phản hồi của barrier đến qua topic `gate/<gate>/ack` (ESP32 gửi sau khi servo quay xong);
+    backend đẩy bản tin đó lên WebSocket `/ws` dạng `event` để portal báo trạng thái.
+    """
+    if not bridge.connected:
+        raise HTTPException(status_code=503, detail="MQTT chưa kết nối")
+    topic = f"gate/{gate}/cmd"
+    if not bridge.publish(topic, {"barrier": command.action}):
+        raise HTTPException(status_code=503, detail="Không publish được lệnh MQTT")
+    log.info("Lệnh điều khiển thủ công: %s/%s barrier=%s", settings.mqtt_prefix, topic, command.action)
+    return {
+        "status": "published",
+        "gate": gate,
+        "action": command.action,
+        "topic": f"{settings.mqtt_prefix}/{topic}",
+        "published_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
 
 
 @app.websocket("/ws")
