@@ -51,7 +51,16 @@ struct Sensor {
   int echo;
   bool present; // đang có vật trước cảm biến
   unsigned long lastPublishMs;
+  float onCm;  // phát hiện vật khi distance <= onCm
+  float offCm; // xoá trạng thái khi distance >= offCm
 };
+
+#ifndef OUT_DETECT_ON_CM
+#define OUT_DETECT_ON_CM DETECT_ON_CM
+#endif
+#ifndef OUT_DETECT_OFF_CM
+#define OUT_DETECT_OFF_CM DETECT_OFF_CM
+#endif
 
 struct Barrier {
   bool open;   // barrier đã ở góc đích
@@ -311,7 +320,7 @@ void pollSensor(Gate &g, Sensor &s, bool isBumpSensor) {
     return; // lỗi phản hồi, giữ nguyên trạng thái
   }
 
-  if (!s.present && distance <= DETECT_ON_CM) {
+  if (!s.present && distance <= s.onCm) {
     s.present = true;
     unsigned long now = millis();
     if (now - s.lastPublishMs >= PUBLISH_COOLDOWN_MS) {
@@ -322,7 +331,7 @@ void pollSensor(Gate &g, Sensor &s, bool isBumpSensor) {
         publishPassed(g);
       }
     }
-  } else if (s.present && distance >= DETECT_OFF_CM) {
+  } else if (s.present && distance >= s.offCm) {
     s.present = false; // xe đã khuất, sẵn sàng cho lượt kế tiếp
   }
 }
@@ -400,8 +409,8 @@ void setupWifi() {
 void initGate(Gate &g, const char *name, int trigBump, int echoBump, int trigPassed,
               int echoPassed, int servoPin, LiquidCrystal_I2C *lcd) {
   g.name = name;
-  g.bump = Sensor{trigBump, echoBump, false, 0};
-  g.passed = Sensor{trigPassed, echoPassed, false, 0};
+  g.bump = Sensor{trigBump, echoBump, false, 0, DETECT_ON_CM, DETECT_OFF_CM};
+  g.passed = Sensor{trigPassed, echoPassed, false, 0, DETECT_ON_CM, DETECT_OFF_CM};
   g.barrier = Barrier{false, false, false, false, 0, 0};
   g.servoPin = servoPin;
   g.lcd = lcd;
@@ -446,6 +455,11 @@ void setup() {
            IN_PIN_ECHO_PASSED, IN_PIN_SERVO, lcdInPtr);
   initGate(gateOut, "out", OUT_PIN_TRIG_BUMP, OUT_PIN_ECHO_BUMP, OUT_PIN_TRIG_PASSED,
            OUT_PIN_ECHO_PASSED, OUT_PIN_SERVO, lcdOutPtr);
+  // Cổng ra dùng ngưỡng riêng (ngắn hơn) để tránh bắt vật ở xa.
+  gateOut.bump.onCm = OUT_DETECT_ON_CM;
+  gateOut.bump.offCm = OUT_DETECT_OFF_CM;
+  gateOut.passed.onCm = OUT_DETECT_ON_CM;
+  gateOut.passed.offCm = OUT_DETECT_OFF_CM;
 
   ESP32PWM::allocateTimer(0);
   ESP32PWM::allocateTimer(1);

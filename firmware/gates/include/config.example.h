@@ -30,6 +30,9 @@
 // ---- Ngưỡng có/không có xe (hysteresis, cm) ----
 #define DETECT_ON_CM 40.0f
 #define DETECT_OFF_CM 55.0f
+// Ngưỡng riêng cho cổng ra (cm) - đặt ngắn hơn nếu cổng ra hay bắt nhầm vật khác.
+#define OUT_DETECT_ON_CM 15.0f
+#define OUT_DETECT_OFF_CM 35.0f
 // Thời gian giữa hai lần gửi của cùng cảm biến (ms)
 #define PUBLISH_COOLDOWN_MS 2000UL
 // Thời gian lấy mẫu cảm biến (ms)

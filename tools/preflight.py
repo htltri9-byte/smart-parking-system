@@ -9,6 +9,9 @@ Các mục kiểm tra:
     6. detector    - GET /health của alpr: `detector` và `yolo_loaded`
                      (chỉ FAIL khi PLATE_DETECTOR=yolo_onnx)
 
+Tài khoản MQTT (MQTT_USERNAME, MQTT_PASSWORD) lấy từ biến môi trường; nếu chưa đặt
+thì tự đọc từ file .env trong thư mục --directory.
+
 Thoát mã 1 nếu có mục FAIL; 0 khi tất cả PASS.
 
 Chạy:
@@ -153,20 +156,53 @@ def check_capture(args: argparse.Namespace) -> Check:
 
 
 # ---- detector ALPR qua /health ----
+def read_env_file(directory: str) -> dict[str, str]:
+    """Đọc các cặp KEY=VALUE trong file .env của compose (bỏ dòng trống và chú thích)."""
+    try:
+        text = (Path(directory) / ".env").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip().strip("\"'")
+    return values
+
+
+def load_mqtt_credentials(directory: str) -> None:
+    """Điền MQTT_USERNAME/MQTT_PASSWORD từ .env khi biến môi trường chưa được đặt.
+
+    Biến môi trường luôn được ưu tiên. File .env chứa tài khoản của backend
+    (chỉ ghi được gate/+/cmd), nên khi đọc từ .env thì dùng tài khoản `tools`
+    (quyền readwrite parking/# theo acl) với mật khẩu MQTT_TOOLS_PASSWORD, nếu
+    không có thì dùng MQTT_PASSWORD của .env.
+    """
+    missing = [
+        key for key in ("MQTT_USERNAME", "MQTT_PASSWORD") if not os.getenv(key)
+    ]
+    if not missing:
+        return
+    env_file = read_env_file(directory)
+    if not os.getenv("MQTT_USERNAME"):
+        username = env_file.get("MQTT_TOOLS_USERNAME") or "tools"
+        os.environ["MQTT_USERNAME"] = username
+    if not os.getenv("MQTT_PASSWORD"):
+        password = env_file.get("MQTT_TOOLS_PASSWORD") or env_file.get(
+            "MQTT_PASSWORD"
+        )
+        if password:
+            os.environ["MQTT_PASSWORD"] = password
+
+
 def env_plate_detector(directory: str) -> str:
     """PLATE_DETECTOR từ biến môi trường, nếu không có thì đọc file .env của compose."""
     value = os.getenv("PLATE_DETECTOR")
     if value:
         return value.strip()
-    try:
-        text = (Path(directory) / ".env").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return "roi"
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("PLATE_DETECTOR="):
-            return line.split("=", 1)[1].strip().strip("\"'")
-    return "roi"
+    return read_env_file(directory).get("PLATE_DETECTOR") or "roi"
 
 
 def check_detector(args: argparse.Namespace) -> Check:
@@ -438,6 +474,7 @@ def main(argv: list[str] | None = None) -> int:
     args.services = [name.strip() for name in args.services.split(",") if name.strip()]
     args.compose_cmd = detect_compose(args.compose_cmd)
     args.docker_cmd = shlex.split(args.docker)
+    load_mqtt_credentials(args.directory)
 
     print("=== PREFLIGHT DEMO ===")
     print(

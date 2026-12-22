@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Bãi xe thông minh - Bảng điều khiển</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=2" />
   </head>
   <body>
     <header class="topbar">
@@ -50,6 +50,28 @@
           <button id="gateClose" class="btn btn-close" type="button">Đóng barrier</button>
         </div>
         <p id="gateStatus" class="gate-status" role="status" aria-live="polite">Chưa gửi lệnh nào.</p>
+      </section>
+
+      <section class="panel" aria-label="Nhập biển thủ công">
+        <div class="panel-head">
+          <h2>Nhập biển thủ công (khi camera/ALPR không đọc được)</h2>
+          <span class="panel-note">Ví dụ ô tô 51F-5555, xe máy 59X2-12345</span>
+        </div>
+        <div class="manual-plate">
+          <label class="plate-field">
+            <span>Ô 1 - số tỉnh + chữ series</span>
+            <input id="manualSeries" type="text" maxlength="4" placeholder="51F" autocomplete="off" />
+          </label>
+          <label class="plate-field">
+            <span>Ô 2 - 4 hoặc 5 số</span>
+            <input id="manualNumber" type="text" maxlength="5" inputmode="numeric" placeholder="5555" autocomplete="off" />
+          </label>
+        </div>
+        <div class="gate-actions">
+          <button id="manualIn" class="btn btn-open" type="button">Xe vào: tạo phiên &amp; mở barrier</button>
+          <button id="manualOut" class="btn btn-close" type="button">Xe ra: đóng phiên &amp; mở barrier</button>
+        </div>
+        <p id="manualStatus" class="gate-status" role="status" aria-live="polite">Chưa gửi.</p>
       </section>
 
       <section class="panel">
@@ -110,6 +132,6 @@
       <span id="lastUpdate">Chưa cập nhật</span>
     </footer>
 
-    <script src="app.js"></script>
+    <script src="app.js?v=2"></script>
   </body>
 </html>

@@ -131,6 +131,26 @@ Ghi chú về `gate_traces`:
     thành báo cáo gần nhất của barrier. Backend không lưu trạng thái lệnh thủ công (bản tin
     `cmd`/`ack` vẫn nằm trong `events` như mọi bản tin MQTT) và chưa có endpoint đọc lại trạng
     thái barrier.
+- `POST /api/gate/{gate}/manual` (nhập biển thủ công khi camera/ALPR không đọc được, thêm 22/12/2026):
+  - `gate`: `in` hoặc `out`; giá trị khác → HTTP **422**.
+  - Body JSON: `{"plate":"51F-5555"}` (chuỗi thô cũng được; backend chuẩn hoá bằng cùng quy tắc
+    với ALPR: `XXy-NNNNN`, ô tô 4–5 số, xe máy 5 số). Sai quy tắc → HTTP **422**.
+  - Cổng vào: kiểm tra còn ô trống; nếu bãi đầy → publish LCD bãi đầy và trả HTTP **409**,
+    không tạo phiên. Nếu còn ô trống: tạo phiên `status="inside"` (confidence null, ảnh null),
+    ghi `plate_reads` (biển nhập tay), publish `parking/gate/in/cmd` với `{"barrier":"open","lcd":[...]}`
+    và đặt hẹn giờ tự đóng như lượt tự động.
+  - Cổng ra: tìm phiên `inside` mới nhất theo biển; không có → HTTP **404**, không mở barrier.
+    Có phiên: đóng phiên (`status="exited"`, `exit_time`), ghi `plate_reads`, publish
+    `parking/gate/out/cmd` với `{"barrier":"open","lcd":[...]}` và đặt hẹn giờ tự đóng.
+  - MQTT chưa kết nối hoặc publish lỗi → HTTP **503**; lỗi ghi CSDL → HTTP **500**.
+  - Trả HTTP **202**:
+    ```json
+    {"status":"published","gate":"in","action":"entry","plate":"51F-5555","session_id":123,
+     "lcd":["51F-5555","Con trong: 2"],"topic":"parking/gate/in/cmd",
+     "published_at":"2026-12-22T08:00:00+00:00"}
+    ```
+    (`action`: `entry` với cổng vào, `exit` với cổng ra). Portal hiển thị 2 ô nhập (số tỉnh + chữ
+    series; 4–5 số), ghép thành `ô1-ô2` rồi gọi endpoint này và chờ `ack` mở barrier tối đa 8 giây.
 
 ### Forecast (cổng 8003), giai đoạn 6
 - Chỉ `backend` gọi (mạng `net_ai`); forecast đọc bảng `sessions` trong `net_data` khi huấn luyện bằng dữ liệu thật.

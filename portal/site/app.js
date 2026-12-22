@@ -18,6 +18,8 @@ const state = {
 // Trạng thái nút điều khiển barrier cổng vào.
 const GATE_ACK_TIMEOUT_MS = 8000;
 const gateControl = { pending: null, timer: null };
+// Trạng thái gửi lệnh nhập biển thủ công (chờ ack của đúng cổng).
+const manualControl = { gate: null, expected: null, timer: null };
 
 const el = {
   slotGrid: document.getElementById("slotGrid"),
@@ -40,6 +42,11 @@ const el = {
   gateOpen: document.getElementById("gateOpen"),
   gateClose: document.getElementById("gateClose"),
   gateStatus: document.getElementById("gateStatus"),
+  manualSeries: document.getElementById("manualSeries"),
+  manualNumber: document.getElementById("manualNumber"),
+  manualIn: document.getElementById("manualIn"),
+  manualOut: document.getElementById("manualOut"),
+  manualStatus: document.getElementById("manualStatus"),
   lastUpdate: document.getElementById("lastUpdate"),
 };
 
@@ -321,15 +328,110 @@ async function sendBarrier(action) {
   }, GATE_ACK_TIMEOUT_MS);
 }
 
-function onGateAck(type) {
+function onGateAck(gate, type) {
   if (type !== "barrier_opened" && type !== "barrier_closed") return;
-  const expected = gateControl.pending === "open" ? "barrier_opened" : "barrier_closed";
-  if (gateControl.pending && type !== expected) return; // ack của lượt khác: vẫn chờ lệnh vừa gửi
-
-  resetGateState();
   const stateText = type === "barrier_opened" ? "đã mở" : "đã đóng";
   const time = new Date().toLocaleTimeString("vi-VN", { hour12: false });
-  setGateStatus(`Barrier báo ${stateText} lúc ${time}.`, "ok");
+
+  if (gate === "in" && gateControl.pending) {
+    const expected = gateControl.pending === "open" ? "barrier_opened" : "barrier_closed";
+    if (type !== expected) return; // ack của lượt khác: vẫn chờ lệnh vừa gửi
+    resetGateState();
+    setGateStatus(`Barrier báo ${stateText} lúc ${time}.`, "ok");
+  }
+
+  if (manualControl.gate === gate && manualControl.expected) {
+    if (manualControl.timer) {
+      clearTimeout(manualControl.timer);
+      manualControl.timer = null;
+    }
+    if (type !== manualControl.expected) return; // ack đóng của lượt khác: vẫn chờ mở
+    manualControl.gate = null;
+    manualControl.expected = null;
+    setManualStatus(`Barrier cổng ${gate === "in" ? "vào" : "ra"} báo ${stateText} lúc ${time}.`, "ok");
+  }
+}
+
+// ---- nhập biển thủ công ----
+function setManualStatus(text, kind) {
+  el.manualStatus.textContent = text;
+  el.manualStatus.className = `gate-status ${kind}`;
+}
+
+function setManualBusy(busy) {
+  el.manualIn.disabled = busy;
+  el.manualOut.disabled = busy;
+}
+
+function readManualPlate() {
+  const series = el.manualSeries.value.trim().toUpperCase();
+  const number = el.manualNumber.value.trim();
+  if (!/^\d{2}[A-Z]\d?$/.test(series)) {
+    throw new Error("Ô 1 phải là 2 số + 1 chữ (hoặc 2 số + 1 chữ + 1 số), ví dụ 51F hoặc 59X2.");
+  }
+  if (!/^\d{4,5}$/.test(number)) {
+    throw new Error("Ô 2 phải là 4 hoặc 5 số, ví dụ 5555 hoặc 12345.");
+  }
+  return `${series}-${number}`;
+}
+
+async function sendManual(gate) {
+  if (gateControl.pending) return;
+  if (manualControl.gate) return;
+  let plate;
+  try {
+    plate = readManualPlate();
+  } catch (err) {
+    setManualStatus(err.message, "error");
+    return;
+  }
+
+  const gateLabel = gate === "in" ? "cổng vào" : "cổng ra";
+  setManualBusy(true);
+  setManualStatus(`Đang gửi biển ${plate} tới ${gateLabel}…`, "pending");
+
+  let res;
+  let body = null;
+  try {
+    res = await fetch(`${API_BASE}/api/gate/${gate}/manual`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ plate }),
+    });
+    body = await res.json().catch(() => null);
+  } catch (err) {
+    console.error(`Không gọi được /api/gate/${gate}/manual`, err);
+    setManualBusy(false);
+    setManualStatus("Không gọi được backend.", "error");
+    return;
+  }
+
+  if (!res.ok) {
+    setManualBusy(false);
+    const detail = body && typeof body.detail === "string" ? body.detail : `HTTP ${res.status}`;
+    setManualStatus(`Không gửi được: ${detail}`, "error");
+    return;
+  }
+
+  manualControl.gate = gate;
+  manualControl.expected = "barrier_opened";
+  manualControl.timer = setTimeout(() => {
+    if (manualControl.gate !== gate) return;
+    manualControl.gate = null;
+    manualControl.expected = null;
+    manualControl.timer = null;
+    setManualBusy(false);
+    setManualStatus("Đã gửi lệnh nhưng không nhận được phản hồi từ barrier sau 8 giây.", "error");
+  }, GATE_ACK_TIMEOUT_MS);
+
+  const actionText = gate === "in" ? "Đã tạo phiên vào" : "Đã đóng phiên ra";
+  const sessionText = body && typeof body.session_id === "number" ? ` (phiên #${body.session_id})` : "";
+  setManualStatus(`${actionText} cho biển ${body && body.plate ? body.plate : plate}${sessionText} — đang chờ barrier mở…`, "pending");
+  if (body && typeof body.session_id === "number") {
+    scheduleSessionRefresh();
+    scheduleForecastRefresh();
+  }
+  setManualBusy(false);
 }
 
 // ---- WebSocket ----
@@ -350,8 +452,9 @@ function handleMessage(message) {
 
   if (message.type === "event") {
     const topic = message.topic || "";
-    if (/\/gate\/in\/ack$/.test(topic)) {
-      onGateAck(message.payload && message.payload.type);
+    const ackMatch = topic.match(/\/gate\/(in|out)\/ack$/);
+    if (ackMatch) {
+      onGateAck(ackMatch[1], message.payload && message.payload.type);
       return;
     }
     if (/\/gate\/(in|out)\/(event|passed)$/.test(topic)) {
@@ -411,6 +514,11 @@ el.plateSearch.addEventListener("input", (event) => {
 
 el.gateOpen.addEventListener("click", () => sendBarrier("open"));
 el.gateClose.addEventListener("click", () => sendBarrier("close"));
+el.manualIn.addEventListener("click", () => sendManual("in"));
+el.manualOut.addEventListener("click", () => sendManual("out"));
+el.manualSeries.addEventListener("input", (event) => {
+  event.target.value = event.target.value.toUpperCase();
+});
 
 loadSlots();
 loadSessions();

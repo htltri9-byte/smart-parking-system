@@ -171,7 +171,14 @@ void maintainNetwork(unsigned long now) {
 void pollSlot(int index) {
   float distance = readDistanceCm(PIN_TRIG[index], PIN_ECHO[index]);
   if (distance <= 0.0f || distance > 400.0f) {
-    return; // lỗi phản hồi, giữ nguyên trạng thái
+    // Lỗi phản hồi (ECHO không có xung): giữ nguyên trạng thái, log tối đa 5 s/lần.
+    static unsigned long lastFailLogMs[SLOT_COUNT] = {0};
+    unsigned long now = millis();
+    if (lastFailLogMs[index] == 0 || now - lastFailLogMs[index] >= 5000UL) {
+      lastFailLogMs[index] = now;
+      Serial.printf("[slot] %d lỗi đọc cảm biến (ECHO không có xung)\n", index + 1);
+    }
+    return;
   }
 
   bool firstRead = !slots[index].valid;

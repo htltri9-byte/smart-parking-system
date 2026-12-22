@@ -25,9 +25,19 @@ from sqlalchemy import func, select
 from .config import settings
 from .db import SessionLocal
 from .models import ParkingSession, PlateRead, Slot
+from .plate import format_plate
 from .traces import Trace, recorder as trace_recorder
 
 log = logging.getLogger("gate")
+
+
+class ManualPlateError(Exception):
+    """Lỗi nghiệp vụ khi nhập biển thủ công; mang mã HTTP và thông điệp cho portal."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
 
 
 def _ts_from_payload(payload: dict[str, Any]) -> datetime:
@@ -180,9 +190,16 @@ class GateFlow:
         session_id: int | None = None
         lcd: list[str]
         if readable:
-            image_path = self._save_image(image, plate, ts, "entry")
             with SessionLocal() as db:
                 free_before = self._free_slots(db)
+            if free_before <= 0:
+                lcd = ["Bai da day", "Vui long quay lai"]
+                log.warning("Bãi đã đầy; không tạo phiên, không mở barrier cho %s", plate)
+                trace.notes.append("bãi đã đầy")
+                self.bridge.publish("gate/in/cmd", {"lcd": lcd})
+                return None
+            image_path = self._save_image(image, plate, ts, "entry")
+            with SessionLocal() as db:
                 session = ParkingSession(
                     plate=plate,
                     entry_time=ts,
@@ -262,11 +279,116 @@ class GateFlow:
             log.warning("Không đọc được biển hợp lệ ở cổng ra; không mở barrier")
         return session_id
 
+    # ---- nhập biển thủ công (khi camera/ALPR không đọc được) ----
+    def manual_entry(self, raw_plate: str) -> dict[str, Any]:
+        """Tạo phiên vào theo biển nhập tay rồi mở barrier cổng vào."""
+        plate, valid = format_plate(raw_plate)
+        if not valid or plate is None:
+            raise ManualPlateError(422, "Biển số không đúng quy định (ví dụ 51F-5555 hoặc 59X2-12345)")
+        if not self.bridge.connected:
+            raise ManualPlateError(503, "MQTT chưa kết nối")
+
+        with SessionLocal() as db:
+            free_before = self._free_slots(db)
+        if free_before <= 0:
+            lcd = ["Bai da day", "Vui long quay lai"]
+            self.bridge.publish("gate/in/cmd", {"lcd": lcd})
+            log.warning("Nhập tay %s: bãi đã đầy; không tạo phiên, không mở barrier", plate)
+            raise ManualPlateError(409, "Bãi đã đầy, không tạo phiên mới")
+
+        lcd = [plate, f"Con trong: {free_before}"]
+        if not self.bridge.publish("gate/in/cmd", {"barrier": "open", "lcd": lcd}):
+            raise ManualPlateError(503, "Không publish được lệnh MQTT")
+        self._schedule_close("in")
+
+        ts = datetime.now(timezone.utc)
+        try:
+            with SessionLocal() as db:
+                session = ParkingSession(
+                    plate=plate,
+                    entry_time=ts,
+                    status="inside",
+                    confidence=None,
+                    entry_image=None,
+                )
+                db.add(session)
+                db.flush()
+                db.add(
+                    PlateRead(
+                        session_id=session.id,
+                        plate_text=plate,
+                        confidence=None,
+                        ms=None,
+                        image_path=None,
+                    )
+                )
+                db.commit()
+                session_id = session.id
+        except Exception as exc:  # DB lỗi sau khi đã mở barrier: vẫn báo lỗi cho portal
+            log.exception("Nhập tay %s: không ghi được phiên vào", plate)
+            raise ManualPlateError(500, "Không ghi được phiên vào CSDL") from exc
+
+        log.info("Nhập tay cổng vào: tạo phiên %s cho %s, còn %d ô trống", session_id, plate, free_before)
+        return {"session_id": session_id, "lcd": lcd}
+
+    def manual_exit(self, raw_plate: str) -> dict[str, Any]:
+        """Đóng phiên đang gửi theo biển nhập tay rồi mở barrier cổng ra."""
+        plate, valid = format_plate(raw_plate)
+        if not valid or plate is None:
+            raise ManualPlateError(422, "Biển số không đúng quy định (ví dụ 51F-5555 hoặc 59X2-12345)")
+        if not self.bridge.connected:
+            raise ManualPlateError(503, "MQTT chưa kết nối")
+
+        with SessionLocal() as db:
+            session = db.scalars(
+                select(ParkingSession)
+                .where(ParkingSession.plate == plate, ParkingSession.status == "inside")
+                .order_by(ParkingSession.id.desc())
+                .limit(1)
+            ).first()
+            if session is None:
+                log.warning("Nhập tay cổng ra: không tìm thấy phiên đang gửi cho biển %s", plate)
+                raise ManualPlateError(404, f"Không tìm thấy phiên đang gửi cho biển {plate}")
+            session_id = session.id
+
+        lcd = [plate, "Tam biet"]
+        if not self.bridge.publish("gate/out/cmd", {"barrier": "open", "lcd": lcd}):
+            raise ManualPlateError(503, "Không publish được lệnh MQTT")
+        self._schedule_close("out")
+
+        ts = datetime.now(timezone.utc)
+        try:
+            with SessionLocal() as db:
+                session = db.get(ParkingSession, session_id)
+                if session is not None:
+                    session.exit_time = ts
+                    session.status = "exited"
+                    db.add(session)
+                db.add(
+                    PlateRead(
+                        session_id=session_id,
+                        plate_text=plate,
+                        confidence=None,
+                        ms=None,
+                        image_path=None,
+                    )
+                )
+                db.commit()
+        except Exception as exc:
+            log.exception("Nhập tay %s: không đóng được phiên %s", plate, session_id)
+            raise ManualPlateError(500, "Không cập nhật được phiên ra trong CSDL") from exc
+
+        log.info("Nhập tay cổng ra: đóng phiên %s của %s", session_id, plate)
+        return {"session_id": session_id, "lcd": lcd}
+
     # ---- barrier ----
     def _open(self, direction: str, lcd: list[str], trace: Trace | None = None) -> None:
         self.bridge.publish(f"gate/{direction}/cmd", {"barrier": "open", "lcd": lcd})
         if trace is not None:
             trace.mark_cmd()  # mốc publish lệnh mở, lấy ngay sau khi publish
+        self._schedule_close(direction)
+
+    def _schedule_close(self, direction: str) -> None:
         self._cancel_close(direction)
         timer = threading.Timer(
             settings.gate_open_seconds,
@@ -276,7 +398,6 @@ class GateFlow:
         timer.daemon = True
         timer.start()
         self._close_timers[direction] = timer
-
     def _auto_close(self, direction: str) -> None:
         # Dự phòng khi cảm biến "passed" không báo: tự đóng sau GATE_OPEN_SECONDS.
         self._close_timers.pop(direction, None)

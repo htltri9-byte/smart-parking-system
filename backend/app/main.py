@@ -17,7 +17,9 @@ from sqlalchemy import func, select, text
 from .config import settings
 from .db import SessionLocal, init_db
 from .models import Event, GateTrace, ParkingSession, Slot
+from .gate_flow import ManualPlateError
 from .mqtt_client import bridge, iso, slot_to_dict
+from .plate import format_plate
 from .traces import trace_to_dict, traces_to_csv
 from .ws import manager
 
@@ -205,6 +207,50 @@ def control_barrier(gate: Literal["in", "out"], command: BarrierCommand):
         "gate": gate,
         "action": command.action,
         "topic": f"{settings.mqtt_prefix}/{topic}",
+        "published_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
+class ManualPlateCommand(BaseModel):
+    """Body của POST /api/gate/{gate}/manual (docs/CONTRACT.md mục 3)."""
+
+    plate: str
+
+
+@app.post("/api/gate/{gate}/manual", status_code=202)
+def manual_plate(gate: Literal["in", "out"], command: ManualPlateCommand):
+    """Nhập biển thủ công khi camera/ALPR không đọc được.
+
+    Cổng vào: tạo phiên `inside` rồi mở barrier kèm LCD. Cổng ra: đóng phiên `inside`
+    theo biển rồi mở barrier. Lệnh mở barrier dùng chung topic `gate/<gate>/cmd` và có
+    hẹn giờ tự đóng như lượt xe tự động.
+    """
+    plate, valid = format_plate(command.plate)
+    if not valid or plate is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Biển số không đúng quy định (ví dụ 51F-5555 hoặc 59X2-12345)",
+        )
+    try:
+        if gate == "in":
+            result = bridge.gate.manual_entry(plate)
+            action = "entry"
+        else:
+            result = bridge.gate.manual_exit(plate)
+            action = "exit"
+    except ManualPlateError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    topic = f"{settings.mqtt_prefix}/gate/{gate}/cmd"
+    log.info("Nhập biển thủ công: %s gate=%s session=%s", plate, gate, result["session_id"])
+    return {
+        "status": "published",
+        "gate": gate,
+        "action": action,
+        "plate": plate,
+        "session_id": result["session_id"],
+        "lcd": result["lcd"],
+        "topic": topic,
         "published_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
 

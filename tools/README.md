@@ -271,7 +271,10 @@ python tools/preflight.py
 python tools/preflight.py --url http://localhost:8000 --capture-url http://localhost:8002
 ```
 
-Chạy sau khi `docker compose up -d` và `python camera-service/app.py`; in PASS/FAIL cho 6 mục:
+Chạy sau khi `docker compose up -d` và `python camera-service/app.py`; in PASS/FAIL cho 6 mục.
+Tài khoản MQTT lấy từ `MQTT_USERNAME`/`MQTT_PASSWORD` trong biến môi trường; nếu chưa đặt
+thì tự đọc từ `.env` (dùng tài khoản `tools`, mật khẩu `MQTT_TOOLS_PASSWORD` nếu có, không thì
+`MQTT_PASSWORD`), nên không cần đặt biến trong PowerShell cho riêng preflight:
 
 1. **containers** - `docker compose ps` + `docker inspect` cho `mosquitto`, `postgres`,
    `backend`, `alpr`, `portal`: mọi dịch vụ phải `healthy` (hoặc `running` nếu không có healthcheck).
