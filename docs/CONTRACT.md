@@ -68,6 +68,7 @@ Ghi chú về `gate_traces`:
 - `GET /api/slots` trả danh sách `[{"id":1,"occupied":true,"distance_cm":8.4,"updated_at":"..."}]`
 - `GET /api/events?limit=50` trả các sự kiện gần nhất
 - `GET /api/sessions?limit=50` trả các phiên gửi xe gần nhất
+- `GET /api/plates/suggest?q=...&limit=8` trả danh sách biển số đã có trong CSDL khớp tiền tố `q` (không phân biệt hoa thường), tối đa `limit` phần tử; `q` ngắn hơn 2 ký tự hoặc không khớp thì trả `[]`. Dùng để gợi ý khi nhập biển thủ công.
 - `WS /ws` đẩy JSON: `{"type":"slot_update","slot":{...}}`, `{"type":"event","topic":"...","payload":{...}}`
   (bản tin `parking/gate/<in|out>/ack` cũng được đẩy dạng `event` như mọi bản tin MQTT khác).
 - `GET /api/traces?limit=100` trả các lượt gần nhất, mỗi dòng kèm chặng tính sẵn:
