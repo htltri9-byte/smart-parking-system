@@ -191,6 +191,18 @@ class GateFlow:
         lcd: list[str]
         if readable:
             with SessionLocal() as db:
+                existing = db.scalars(
+                    select(ParkingSession)
+                    .where(ParkingSession.plate == plate, ParkingSession.status == "inside")
+                    .order_by(ParkingSession.id.desc())
+                    .limit(1)
+                ).first()
+            if existing is not None:
+                lcd = [plate or "", "Xe dang trong bai"]
+                log.warning("Xe %s đã có phiên đang gửi (id=%s); không tạo phiên mới", plate, existing.id)
+                trace.notes.append("xe đã trong bãi, bỏ qua lượt vào")
+                return None
+            with SessionLocal() as db:
                 free_before = self._free_slots(db)
             if free_before <= 0:
                 lcd = ["Bai da day", "Vui long quay lai"]
@@ -287,6 +299,17 @@ class GateFlow:
             raise ManualPlateError(422, "Biển số không đúng quy định (ví dụ 51F-5555 hoặc 59X2-12345)")
         if not self.bridge.connected:
             raise ManualPlateError(503, "MQTT chưa kết nối")
+
+        with SessionLocal() as db:
+            existing = db.scalars(
+                select(ParkingSession)
+                .where(ParkingSession.plate == plate, ParkingSession.status == "inside")
+                .order_by(ParkingSession.id.desc())
+                .limit(1)
+            ).first()
+        if existing is not None:
+            log.warning("Nhập tay %s: xe đang trong bãi (phiên %s); không tạo phiên mới", plate, existing.id)
+            raise ManualPlateError(409, f"Xe {plate} đang trong bãi, chưa có lượt ra")
 
         with SessionLocal() as db:
             free_before = self._free_slots(db)
