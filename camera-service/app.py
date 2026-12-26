@@ -26,6 +26,10 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+import concurrent.futures
+import socket
+import urllib.request
+
 import cv2
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
@@ -145,6 +149,8 @@ settings = Settings.from_env()
 
 def source_kind(source: str) -> str:
     """Phân loại CAMERA_SOURCE: camera (số thứ tự), stream (URL), file (đường dẫn)."""
+    if source.lower() == "auto":
+        return "auto"
     if source.isdigit():
         return "camera"
     lowered = source.lower()
@@ -153,12 +159,87 @@ def source_kind(source: str) -> str:
     return "file"
 
 
+# ---- tự tìm IP Webcam trong mạng local (chế độ CAMERA_SOURCE=auto) ----
+IP_WEBCAM_PORT = 8080
+IP_WEBCAM_PROBE_TIMEOUT_S = 0.6
+IP_WEBCAM_DISCOVERY_WORKERS = 64
+IP_WEBCAM_COMMON_PREFIXES = (
+    "192.168.0", "192.168.1", "192.168.42", "192.168.43",
+    "192.168.137", "10.0.0", "172.20.10",
+)
+
+
+def _local_ipv4_prefixes() -> set[str]:
+    """Lấy các tiền tố /24 của IP local để quét mạng LAN/USB tethering."""
+    # Chỉ quét mạng mà máy tính đang thực sự tham gia. Không quét các dải
+    # phổ biến một cách mù quáng để tránh nhận nhầm camera của mạng khác.
+    prefixes: set[str] = set()
+    ips: set[str] = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None):
+            ip = info[4][0]
+            if ":" not in ip and not ip.startswith("127."):
+                ips.add(ip)
+    except socket.gaierror:
+        pass
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.connect(("8.8.8.8", 80))
+        ips.add(sock.getsockname()[0])
+        sock.close()
+    except OSError:
+        pass
+    for ip in ips:
+        prefixes.add(ip.rsplit(".", 1)[0])
+    return prefixes
+
+
+def _probe_ip_webcam(ip: str) -> str | None:
+    """Kiểm tra một IP có chạy IP Webcam không; trả URL /video nếu có."""
+    url = f"http://{ip}:{IP_WEBCAM_PORT}"
+    try:
+        with urllib.request.urlopen(url, timeout=IP_WEBCAM_PROBE_TIMEOUT_S) as resp:
+            server = resp.headers.get("Server", "")
+            body = resp.read(2048).decode("utf-8", errors="ignore")
+            if "IP Webcam" in server or "IP Webcam" in body:
+                return f"http://{ip}:{IP_WEBCAM_PORT}/video"
+    except Exception:
+        return None
+    return None
+
+
+def discover_ip_webcams() -> list[str]:
+    """Quét mạng local để tìm tất cả IP Webcam; trả danh sách URL /video."""
+    prefixes = _local_ipv4_prefixes()
+    candidates = [f"{prefix}.{i}" for prefix in prefixes for i in range(1, 255)]
+    found: set[str] = set()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=IP_WEBCAM_DISCOVERY_WORKERS) as executor:
+        future_map = {executor.submit(_probe_ip_webcam, ip): ip for ip in candidates}
+        try:
+            for future in concurrent.futures.as_completed(future_map, timeout=12.0):
+                try:
+                    result = future.result()
+                except Exception:
+                    result = None
+                if result:
+                    found.add(result)
+        except (concurrent.futures.TimeoutError, Exception):
+            pass
+        finally:
+            for pending in future_map:
+                pending.cancel()
+    return sorted(found)
+
+
 class FrameReader:
     """Luồng nền đọc camera liên tục, chỉ giữ khung hình mới nhất trong RAM."""
 
     def __init__(self, config: Settings) -> None:
         self._config = config
-        self._kind = source_kind(config.source)
+        self._auto = config.source.strip().lower() == "auto"
+        self._discovery_done = False
+        self._kind = "auto" if self._auto else source_kind(config.source)
+        self._current_source: str | None = None if self._auto else config.source
         self._lock = threading.Lock()
         self._frame = None  # numpy.ndarray BGR của khung hình mới nhất
         self._frame_ts: float | None = None  # time.monotonic() khi nhận khung
@@ -195,10 +276,11 @@ class FrameReader:
     def status(self) -> dict[str, object]:
         frame, age = self.latest()
         with self._lock:
+            source = self._current_source if self._current_source else self._config.source
             return {
                 "camera_ok": frame is not None and age is not None and age <= self._config.stale_after_s,
                 "frame_age_s": None if age is None else round(age, 3),
-                "source": self._config.source,
+                "source": source,
                 "source_kind": self._kind,
                 "frame_size": None if self._frame_size is None else list(self._frame_size),
                 "flip": self._config.flip,
@@ -209,9 +291,34 @@ class FrameReader:
     # ---- luồng nền ----
     def _loop(self) -> None:
         while not self._stop.is_set():
-            if self._cap is None and not self._open():
-                self._stop.wait(RETRY_DELAY_S)
-                continue
+            if self._cap is None:
+                if self._auto and not self._discovery_done and self._current_source is None:
+                    found_list = discover_ip_webcams()
+                    self._discovery_done = True
+                    if len(found_list) == 1:
+                        self._current_source = found_list[0]
+                        self._kind = "stream"
+                        self._auto = False  # ghim camera này, không tự đổi sang camera khác
+                        log.info("Tự tìm thấy IP Webcam: %s", found_list[0])
+                    elif len(found_list) == 0:
+                        self._set_error("không tìm thấy IP Webcam trong mạng local")
+                        self._discovery_done = False  # thử lại sau
+                        self._stop.wait(RETRY_DELAY_S)
+                        continue
+                    else:
+                        self._set_error(
+                            "tìm thấy %d IP Webcam, đặt CAMERA_SOURCE thủ công: %s"
+                            % (len(found_list), ", ".join(found_list))
+                        )
+                        self._auto = False  # không tự chọn khi có nhiều camera
+                        self._stop.wait(RETRY_DELAY_S)
+                        continue
+                if self._current_source is None:
+                    self._stop.wait(RETRY_DELAY_S)
+                    continue
+                if not self._open():
+                    self._stop.wait(RETRY_DELAY_S)
+                    continue
 
             cap = self._cap
             if cap is None:  # bị release ở vòng khác
@@ -221,8 +328,11 @@ class FrameReader:
             if not ok or frame is None:
                 self._set_error("không đọc được khung hình")
                 if self._kind == "file" and self._rewind():
-                    continue  # file video: quay lại đầu để lặp
+                    continue  # file video: quay lại đầu để loop
                 self._release()
+                if self._auto:
+                    self._current_source = None
+                    self._kind = "auto"
                 self._stop.wait(RETRY_DELAY_S)
                 continue
 
@@ -242,11 +352,12 @@ class FrameReader:
         self._release()
 
     def _open(self) -> bool:
+        source_str = self._current_source if self._current_source else self._config.source
         source: object
         if self._kind == "camera":
-            source = int(self._config.source)
+            source = int(source_str)
         else:
-            source = self._config.source
+            source = source_str
 
         if self._kind == "file" and not os.path.isfile(str(source)):
             self._set_error(f"không thấy file video: {source}")
@@ -257,8 +368,8 @@ class FrameReader:
         if cap is None or not cap.isOpened():
             if cap is not None:
                 cap.release()
-            self._set_error(f"không mở được nguồn ảnh: {self._config.source}")
-            log.warning("Không mở được nguồn ảnh %s, thử lại sau %.0fs", self._config.source, RETRY_DELAY_S)
+            self._set_error(f"không mở được nguồn ảnh: {source_str}")
+            log.warning("Không mở được nguồn ảnh %s, thử lại sau %.0fs", source_str, RETRY_DELAY_S)
             return False
 
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, self._config.width)
@@ -275,7 +386,7 @@ class FrameReader:
             self._stop.wait(0.05)
 
         self._cap = cap
-        log.info("Đã mở nguồn ảnh %s (%s)", self._config.source, self._kind)
+        log.info("Đã mở nguồn ảnh %s (%s)", source_str, self._kind)
         return True
 
     def _open_capture(self, source: object) -> cv2.VideoCapture | None:
