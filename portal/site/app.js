@@ -44,6 +44,8 @@ const el = {
   gateStatus: document.getElementById("gateStatus"),
   manualSeries: document.getElementById("manualSeries"),
   manualNumber: document.getElementById("manualNumber"),
+  manualClear: document.getElementById("manualClear"),
+  manualSuggestions: document.getElementById("manualSuggestions"),
   manualIn: document.getElementById("manualIn"),
   manualOut: document.getElementById("manualOut"),
   manualStatus: document.getElementById("manualStatus"),
@@ -434,6 +436,55 @@ async function sendManual(gate) {
   setManualBusy(false);
 }
 
+// ---- gợi ý biển số ----
+let plateSuggestTimer = null;
+
+async function loadPlateSuggestions() {
+  if (!el.manualSuggestions) return;
+  const series = el.manualSeries.value.trim().toUpperCase();
+  const number = el.manualNumber.value.trim();
+  const q = series + (number ? `-${number}` : "");
+  if (q.replace(/-/g, "").length < 2) {
+    el.manualSuggestions.hidden = true;
+    el.manualSuggestions.replaceChildren();
+    return;
+  }
+  try {
+    const plates = await apiGet(`/api/plates/suggest?q=${encodeURIComponent(q)}`);
+    el.manualSuggestions.replaceChildren();
+    if (!Array.isArray(plates) || plates.length === 0) {
+      el.manualSuggestions.hidden = true;
+      return;
+    }
+    for (const plate of plates) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "suggestion-chip";
+      btn.textContent = plate;
+      btn.addEventListener("click", () => {
+        const parts = String(plate).split("-");
+        if (parts.length === 2) {
+          el.manualSeries.value = parts[0];
+          el.manualNumber.value = parts[1];
+        }
+        el.manualSuggestions.hidden = true;
+      });
+      el.manualSuggestions.append(btn);
+    }
+    el.manualSuggestions.hidden = false;
+  } catch (err) {
+    console.error("Không tải được gợi ý biển số", err);
+  }
+}
+
+function schedulePlateSuggestions() {
+  if (plateSuggestTimer) clearTimeout(plateSuggestTimer);
+  plateSuggestTimer = setTimeout(() => {
+    plateSuggestTimer = null;
+    loadPlateSuggestions();
+  }, 250);
+}
+
 // ---- WebSocket ----
 function setConn(status, text) {
   el.connDot.className = `dot ${status}`;
@@ -516,9 +567,20 @@ el.gateOpen.addEventListener("click", () => sendBarrier("open"));
 el.gateClose.addEventListener("click", () => sendBarrier("close"));
 el.manualIn.addEventListener("click", () => sendManual("in"));
 el.manualOut.addEventListener("click", () => sendManual("out"));
+el.manualClear.addEventListener("click", () => {
+  el.manualSeries.value = "";
+  el.manualNumber.value = "";
+  if (el.manualSuggestions) {
+    el.manualSuggestions.hidden = true;
+    el.manualSuggestions.replaceChildren();
+  }
+  el.manualSeries.focus();
+});
 el.manualSeries.addEventListener("input", (event) => {
   event.target.value = event.target.value.toUpperCase();
+  schedulePlateSuggestions();
 });
+el.manualNumber.addEventListener("input", schedulePlateSuggestions);
 
 loadSlots();
 loadSessions();

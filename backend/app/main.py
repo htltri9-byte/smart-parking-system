@@ -90,6 +90,25 @@ def get_events(limit: int = Query(50, ge=1, le=500)):
         ]
 
 
+@app.get("/api/plates/suggest")
+def suggest_plates(q: str = Query("", max_length=20), limit: int = Query(8, ge=1, le=20)):
+    """Gợi ý biển số đã có trong CSDL theo các ký tự đầu (nhập tay nhanh)."""
+    prefix = q.strip()
+    if len(prefix) < 2:
+        return []
+    # Tránh ký tự wildcard của LIKE (% và _) trong input của người dùng.
+    escaped = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(ParkingSession.plate)
+            .where(ParkingSession.plate.ilike(f"{escaped}%", escape="\\"))
+            .distinct()
+            .order_by(ParkingSession.plate)
+            .limit(limit)
+        ).all()
+    return list(rows)
+
+
 @app.get("/api/sessions")
 def get_sessions(limit: int = Query(50, ge=1, le=500)):
     with SessionLocal() as db:

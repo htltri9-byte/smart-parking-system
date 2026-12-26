@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Bãi xe thông minh - Bảng điều khiển</title>
-    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="style.css?v=4" />
   </head>
   <body>
     <header class="topbar">
@@ -66,7 +66,9 @@
             <span>Ô 2 - 4 hoặc 5 số</span>
             <input id="manualNumber" type="text" maxlength="5" inputmode="numeric" placeholder="5555" autocomplete="off" />
           </label>
+          <button id="manualClear" class="btn btn-clear" type="button" title="Xóa biển số">Xóa</button>
         </div>
+        <div id="manualSuggestions" class="suggestions" hidden></div>
         <div class="gate-actions">
           <button id="manualIn" class="btn btn-open" type="button">Xe vào: tạo phiên &amp; mở barrier</button>
           <button id="manualOut" class="btn btn-close" type="button">Xe ra: đóng phiên &amp; mở barrier</button>
@@ -132,6 +134,6 @@
       <span id="lastUpdate">Chưa cập nhật</span>
     </footer>
 
-    <script src="app.js?v=2"></script>
+    <script src="app.js?v=4"></script>
   </body>
 </html>
