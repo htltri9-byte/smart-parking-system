@@ -17,7 +17,7 @@ backend qua `GET /capture` (cổng 8002) — đúng như mục 3 của [docs/CON
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `CAMERA_SOURCE` | `0` | `0`, `1`... = số thứ tự camera USB · `http://IP:8080/video` = URL luồng (điện thoại chạy IP Webcam) · `D:\video\mau.mp4` = file video (tự lặp lại) |
+| `CAMERA_SOURCE` | `0` | `0`, `1`... = số thứ tự camera USB · `http://IP:8080/video` = URL luồng (điện thoại chạy IP Webcam) · `auto` = tự quét mạng local để tìm IP Webcam; chỉ dùng khi có **đúng một** IP Webcam trong mạng, sau đó ghim camera đó và không tự đổi sang camera khác · `D:\video\mau.mp4` = file video (tự lặp lại) |
 | `CAMERA_WIDTH` | `1280` | chiều rộng yêu cầu |
 | `CAMERA_HEIGHT` | `720` | chiều cao yêu cầu |
 | `CAPTURE_PORT` | `8002` | cổng HTTP |
@@ -47,6 +47,9 @@ python app.py
 
 # hoặc điện thoại chạy IP Webcam (cùng WiFi với laptop)
 $env:CAMERA_SOURCE = "http://192.168.1.20:8080/video"; python app.py
+
+# hoặc để service tự tìm IP Webcam trong mạng local
+$env:CAMERA_SOURCE = "auto"; python app.py
 
 # hoặc file video để thử khi chưa có camera (tự lặp lại)
 $env:CAMERA_SOURCE = "D:\video\baixe.mp4"; python app.py
@@ -98,6 +101,11 @@ netsh advfirewall firewall add rule name="SmartParking capture 8002" dir=in acti
 ```
 
 ## Ghi chú
+
+- Chế độ `CAMERA_SOURCE=auto`: service quét các mạng mà máy tính đang tham gia để tìm IP Webcam.
+  - Nếu tìm thấy **đúng một** IP Webcam, service dùng camera đó và giữ cố định; sau đó không tự đổi sang camera khác.
+  - Nếu tìm thấy **0** IP Webcam, service báo lỗi và thử lại sau vài giây.
+  - Nếu tìm thấy **nhiều hơn 1** IP Webcam, service không tự chọn; hãy đặt `CAMERA_SOURCE` thành URL của camera cần dùng.
 
 - Service bind `0.0.0.0:8002` để container gọi được qua `host.docker.internal`; gọi từ máy host vẫn dùng `localhost`.
 - Luồng nền đọc liên tục và **ghi đè** khung hình cũ, `CAP_PROP_BUFFERSIZE=1` → không bị trễ do buffer khi backend gọi thưa.
